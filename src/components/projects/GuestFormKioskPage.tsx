@@ -1,7 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, Check, Copy, Plus } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { copyToClipboard } from '../../lib/cloudflareSql';
 import type { EventGuestForm } from '../../types/erp';
+import { AnimatedTelemetryBackground } from './AnimatedTelemetryBackground';
 import { ClientInformationSheet, parseGuestFormFields } from './ClientInformationSheet';
 
 interface GuestFormKioskPageProps {
@@ -17,6 +20,7 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -48,11 +52,14 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
     setSubmitting(true);
     setError('');
     try {
-      const res = await apiRequest<{ ok: boolean; ref: string }>(`/api/public/guest-forms/${encodeURIComponent(slug)}/submit`, {
-        method: 'POST',
-        body: { responses: values },
-        skipAuthCheck: true,
-      });
+      const res = await apiRequest<{ ok: boolean; ref: string }>(
+        `/api/public/guest-forms/${encodeURIComponent(slug)}/submit`,
+        {
+          method: 'POST',
+          body: { responses: values },
+          skipAuthCheck: true,
+        }
+      );
       setSubmittedRef(res.ref);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit form.');
@@ -63,31 +70,66 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
 
   function resetForNextGuest() {
     setSubmittedRef(null);
+    setCopiedRef(false);
     setError('');
     setValues({ date: new Date().toISOString().slice(0, 10) });
   }
 
+  async function handleCopyRef() {
+    if (!submittedRef) return;
+    const ok = await copyToClipboard(submittedRef);
+    if (ok) {
+      setCopiedRef(true);
+      window.setTimeout(() => setCopiedRef(false), 1800);
+    }
+  }
+
+  const accentColor = form?.title_color || '#f59e0b';
+  const secondaryColor = form?.date_color || '#38bdf8';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-100 flex items-center justify-center p-6">
-        <div className="text-sm text-zinc-600">Loading event registration sheet...</div>
+      <div className="relative min-h-screen overflow-hidden flex items-center justify-center p-6">
+        <AnimatedTelemetryBackground accentColor="#f59e0b" secondaryColor="#38bdf8" />
+        <motion.div
+          initial={{ opacity: 0, scale: 0.96 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="relative z-10 flex flex-col items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/60 backdrop-blur-xl px-8 py-6 text-slate-100"
+        >
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ repeat: Infinity, duration: 1.1, ease: 'linear' }}
+            className="w-7 h-7 rounded-full border-2 border-white/20 border-t-sky-400"
+          />
+          <span className="text-xs font-medium tracking-wide text-slate-300">
+            Loading event registration...
+          </span>
+        </motion.div>
       </div>
     );
   }
 
   if (!form) {
     return (
-      <div className="min-h-screen bg-zinc-100 flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-zinc-200 rounded-xl p-6 text-center space-y-3">
-          <h1 className="text-base font-semibold text-zinc-900">Event Form Unavailable</h1>
-          <p className="text-xs text-zinc-600">{error || 'This guest registration form is inactive or not found.'}</p>
+      <div className="relative min-h-screen overflow-hidden flex items-center justify-center p-6">
+        <AnimatedTelemetryBackground accentColor="#f59e0b" secondaryColor="#38bdf8" />
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative z-10 max-w-md w-full bg-white/95 backdrop-blur-xl border border-white/50 rounded-2xl p-7 text-center space-y-4 shadow-2xl"
+        >
+          <h1 className="font-display text-lg font-bold text-zinc-900">Event Form Unavailable</h1>
+          <p className="text-xs text-zinc-600 leading-relaxed">
+            {error || 'This guest registration form is inactive or not found.'}
+          </p>
           <a
             href="/"
-            className="inline-block px-4 py-2 rounded-lg bg-zinc-900 text-white text-xs font-medium"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition-colors"
           >
-            Return to ERP Sign In
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Return to ERP Sign In</span>
           </a>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -95,61 +137,145 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
   const fields = parseGuestFormFields(form.fields_json);
 
   return (
-    <div className="min-h-screen bg-zinc-100 py-8 px-4">
-      <div className="max-w-[780px] mx-auto space-y-4">
-        <div className="flex items-center justify-between gap-4 text-xs text-zinc-500">
-          <span>Event Guest Registration</span>
-          <a href="/" className="text-zinc-700 hover:text-zinc-900 underline whitespace-nowrap">
+    <div className="relative min-h-screen overflow-x-hidden py-7 sm:py-10 px-4">
+      <AnimatedTelemetryBackground
+        accentColor={accentColor}
+        secondaryColor={secondaryColor}
+        celebrate={Boolean(submittedRef)}
+      />
+
+      <div className="relative z-10 max-w-[820px] mx-auto space-y-5">
+        {/* Clean Minimal Top Bar */}
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          className="flex items-center justify-between gap-4 text-xs text-slate-300/90"
+        >
+          <span className="font-medium tracking-wide whitespace-nowrap">
+            Event Guest Registration
+          </span>
+          <a
+            href="/"
+            className="text-slate-200 hover:text-white transition-colors underline underline-offset-4 decoration-white/30 hover:decoration-white whitespace-nowrap shrink-0"
+          >
             Staff Sign In
           </a>
-        </div>
+        </motion.div>
 
-        {error && (
-          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
-            {error}
-          </div>
-        )}
-
-        {submittedRef ? (
-          <div className="bg-white border border-zinc-300 rounded-xl p-8 text-center space-y-4">
-            <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-zinc-900">Thank You for Visiting {form.event_name}</h2>
-              <p className="text-xs text-zinc-600">
-                Your Client Information Sheet has been recorded under reference{' '}
-                <span className="font-mono font-semibold text-zinc-900">{submittedRef}</span>.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={resetForNextGuest}
-              className="px-5 py-2.5 rounded-lg bg-orange-700 hover:bg-orange-800 text-white text-xs font-semibold"
+        <AnimatePresence mode="wait">
+          {error && (
+            <motion.div
+              key="form-error"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="p-3.5 rounded-xl bg-red-500/15 border border-red-400/35 backdrop-blur-md text-xs text-red-100"
             >
-              Register Another Guest
-            </button>
-          </div>
-        ) : (
-          <ClientInformationSheet
-            sheet={{
-              event_name: form.event_name,
-              event_date_display: form.event_date_display,
-              venue: form.venue,
-              sheet_title: form.sheet_title,
-              company_subtitle: form.company_subtitle,
-              show_logo: form.show_logo,
-              title_color: form.title_color,
-              date_color: form.date_color,
-              fields,
-            }}
-            mode="fill"
-            values={values}
-            onChangeValue={(key, val) => setValues((prev) => ({ ...prev, [key]: val }))}
-            onSubmit={handleSubmit}
-            submitting={submitting}
-            submitLabel="Submit Information Sheet"
-            onClear={resetForNextGuest}
-          />
-        )}
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence mode="wait">
+          {submittedRef ? (
+            <motion.div
+              key="submitted-state"
+              initial={{ opacity: 0, scale: 0.94, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -12 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="bg-white/95 backdrop-blur-xl border border-white/60 rounded-2xl p-8 sm:p-10 text-center space-y-5 shadow-[0_28px_80px_-20px_rgba(2,8,23,0.58)]"
+            >
+              <div className="mx-auto w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+                <svg viewBox="0 0 36 36" className="w-9 h-9 text-emerald-600" fill="none">
+                  <motion.path
+                    d="M8 18.5L15 25.5L28 11.5"
+                    stroke="currentColor"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.55, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                  />
+                </svg>
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-zinc-900">
+                  Thank you for visiting {form.event_name}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-600 max-w-md mx-auto leading-relaxed">
+                  Your registration has been recorded successfully. Keep your reference code below for fast follow-up.
+                </p>
+              </div>
+
+              <div className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5">
+                <span className="text-[11px] font-medium text-zinc-500">Reference</span>
+                <span className="font-mono tabular-nums text-sm font-bold text-zinc-900">
+                  {submittedRef}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRef()}
+                  aria-label="Copy reference number"
+                  className="ml-1 inline-flex items-center justify-center w-7 h-7 rounded-lg hover:bg-zinc-200/70 text-zinc-600 transition-colors"
+                >
+                  {copiedRef ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+
+              <div className="pt-1">
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  type="button"
+                  onClick={resetForNextGuest}
+                  style={{
+                    background: `linear-gradient(135deg, ${secondaryColor} 0%, #0f172a 135%)`,
+                  }}
+                  className="inline-flex items-center gap-2 min-h-[44px] px-6 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold shadow-lg shadow-slate-900/20"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Register Another Guest</span>
+                </motion.button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="form-state"
+              exit={{ opacity: 0, y: -16 }}
+              transition={{ duration: 0.25 }}
+            >
+              <ClientInformationSheet
+                sheet={{
+                  event_name: form.event_name,
+                  event_date_display: form.event_date_display,
+                  venue: form.venue,
+                  sheet_title: form.sheet_title,
+                  company_subtitle: form.company_subtitle,
+                  show_logo: form.show_logo,
+                  title_color: form.title_color,
+                  date_color: form.date_color,
+                  fields,
+                }}
+                mode="fill"
+                values={values}
+                onChangeValue={(key, val) => setValues((prev) => ({ ...prev, [key]: val }))}
+                onSubmit={handleSubmit}
+                submitting={submitting}
+                submitLabel="Submit Information Sheet"
+                onClear={resetForNextGuest}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Quiet Footer */}
+        <footer className="text-center text-[11px] text-slate-400/80 pt-1">
+          {form.company_subtitle || 'KS Cross Asia Technologies Inc.'} · Interactive Registration Sheet
+        </footer>
       </div>
     </div>
   );
