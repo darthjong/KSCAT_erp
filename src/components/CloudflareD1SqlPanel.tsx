@@ -7,6 +7,7 @@ import {
   CLOUDFLARE_WRANGLER_COMMANDS,
   copyToClipboard,
   downloadTextFile,
+  stripSqlComments,
 } from '../lib/cloudflareSql';
 
 type SqlMode = 'schema' | 'full' | 'indexes' | 'queries';
@@ -104,10 +105,11 @@ export function CloudflareD1SqlPanel({ accessMode, onNotify }: CloudflareD1SqlPa
 
   async function handleCopySql() {
     if (!filteredSql) return;
-    const ok = await copyToClipboard(filteredSql);
+    const cleanSql = stripSqlComments(filteredSql);
+    const ok = await copyToClipboard(cleanSql);
     if (ok) {
       setCopiedMain(true);
-      onNotify?.('Cloudflare D1 SQL copied to clipboard.');
+      onNotify?.('Comment-free Cloudflare D1 SQL copied to clipboard.');
       setTimeout(() => setCopiedMain(false), 2000);
     } else {
       onNotify?.('Clipboard access was blocked. Select the SQL text and press Ctrl+C.', 'error');
@@ -155,7 +157,7 @@ export function CloudflareD1SqlPanel({ accessMode, onNotify }: CloudflareD1SqlPa
               Cloudflare D1 SQL Query
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed max-w-2xl">
-              Copy-ready SQLite/D1 SQL with no transaction wrappers so you can paste directly into the Cloudflare D1 Console or run with Wrangler CLI.
+              Comment-free SQLite/D1 SQL with no transaction wrappers—safe to paste directly into the single-line Cloudflare D1 Console or run with Wrangler CLI.
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
               <span>83 tables</span>

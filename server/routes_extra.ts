@@ -15138,10 +15138,9 @@ END:VEVENT`
   });
 
   // ========================
-  // CLOUDFLARE D1 SQL EXPORT (COPY-READY, NO BEGIN/COMMIT)
+  // CLOUDFLARE D1 SQL EXPORT (COMMENT-FREE FOR SINGLE-LINE D1 CONSOLE PASTE)
   // ========================
   const D1_INDEXES_SQL = [
-    '-- KSCAT-ERP Cloudflare D1 Performance Indexes (29 indexes)',
     'CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role_id);',
     'CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);',
     'CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);',
@@ -15176,20 +15175,11 @@ END:VEVENT`
   const buildD1SchemaSql = () => {
     const cleaned = SCHEMA_SQL
       .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
       .map((line) => line.replace(/^  /, ''))
       .join('\n')
       .trim();
-    return [
-      '-- KSCAT-ERP — Cloudflare D1 (SQLite) Complete Schema',
-      '-- 83 relational tables + 29 performance indexes',
-      '-- Copy & paste into Cloudflare D1 Console or run:',
-      '--   wrangler d1 execute kscat-erp-db --file=./cloudflare/schema.sql --remote',
-      '',
-      cleaned,
-      '',
-      D1_INDEXES_SQL,
-      '',
-    ].join('\n');
+    return `${cleaned}\n\n${D1_INDEXES_SQL}\n`;
   };
 
   router.get('/public/cloudflare-sql', async (_req, res) => {
@@ -15209,12 +15199,17 @@ END:VEVENT`
       return;
     }
     const { sqlDump, jsonPayload } = await exportDatabaseBackup(db);
-    // Strip transaction wrappers so the output pastes cleanly into Cloudflare D1 Console
     const d1SafeData = sqlDump
       .split('\n')
       .filter((line) => {
-        const trimmed = line.trim().toUpperCase();
-        return trimmed !== 'BEGIN;' && trimmed !== 'BEGIN TRANSACTION;' && trimmed !== 'COMMIT;';
+        const trimmed = line.trim();
+        const upper = trimmed.toUpperCase();
+        return (
+          !trimmed.startsWith('--') &&
+          upper !== 'BEGIN;' &&
+          upper !== 'BEGIN TRANSACTION;' &&
+          upper !== 'COMMIT;'
+        );
       })
       .join('\n')
       .trim();
@@ -15222,7 +15217,7 @@ END:VEVENT`
       dialect: 'd1-sqlite',
       mode: 'full',
       totalRows: jsonPayload.totalRows,
-      sql: `${schemaSql}\n-- === EXPORTED DATA SNAPSHOT (${jsonPayload.totalRows} rows) ===\n${d1SafeData}\n`,
+      sql: `${schemaSql}\n${d1SafeData}\n`,
     });
   });
 

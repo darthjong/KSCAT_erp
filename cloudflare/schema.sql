@@ -1,8 +1,3 @@
--- KSCAT-ERP — Cloudflare D1 (SQLite) Complete Schema
--- 83 relational tables + 29 performance indexes
--- Compatible with Cloudflare D1 Console (copy/paste) and Wrangler CLI:
---   wrangler d1 execute kscat-erp-db --file=./cloudflare/schema.sql --remote
-
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS roles (
@@ -1260,7 +1255,6 @@ CREATE TABLE IF NOT EXISTS system_settings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- KSCAT-ERP Cloudflare D1 Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);

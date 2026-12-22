@@ -1,5 +1,4 @@
-export const CLOUDFLARE_D1_INDEXES_SQL = `-- KSCAT-ERP Cloudflare D1 Performance Indexes (29 indexes)
-CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role_id);
+export const CLOUDFLARE_D1_INDEXES_SQL = `CREATE INDEX IF NOT EXISTS idx_users_role_id ON users(role_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
@@ -29,22 +28,16 @@ CREATE INDEX IF NOT EXISTS idx_expense_reports_status ON expense_reports(status)
 CREATE INDEX IF NOT EXISTS idx_attendance_logs_employee ON attendance_logs(employee_id);
 CREATE INDEX IF NOT EXISTS idx_payslips_employee ON payslips(employee_id);`;
 
-export const CLOUDFLARE_D1_VERIFY_QUERIES_SQL = `-- KSCAT-ERP — Quick Cloudflare D1 Inspection & Reporting Queries
--- Safe to copy & paste into the Cloudflare D1 Console (Studio -> Console)
-
--- 1. List all ERP tables created in D1
-SELECT name AS table_name
+export const CLOUDFLARE_D1_VERIFY_QUERIES_SQL = `SELECT name AS table_name
 FROM sqlite_master
 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'
 ORDER BY name;
 
--- 2. Verify all performance indexes
 SELECT name AS index_name, tbl_name AS table_name
 FROM sqlite_master
 WHERE type = 'index' AND name LIKE 'idx_%'
 ORDER BY tbl_name, name;
 
--- 3. Core operational row counts
 SELECT 'users' AS tbl, COUNT(*) AS rows FROM users
 UNION ALL SELECT 'third_parties', COUNT(*) FROM third_parties
 UNION ALL SELECT 'products', COUNT(*) FROM products
@@ -55,7 +48,6 @@ UNION ALL SELECT 'employees', COUNT(*) FROM employees
 UNION ALL SELECT 'tickets', COUNT(*) FROM tickets
 UNION ALL SELECT 'audit_logs', COUNT(*) FROM audit_logs;
 
--- 4. Open receivables & payables snapshot
 SELECT
   invoice_type,
   status,
@@ -66,7 +58,6 @@ WHERE status IN ('validated', 'partial')
 GROUP BY invoice_type, status
 ORDER BY invoice_type, status;
 
--- 5. Low stock SKU alert check
 SELECT
   p.ref,
   p.name,
@@ -79,11 +70,19 @@ GROUP BY p.id
 HAVING on_hand < p.min_stock
 ORDER BY (p.min_stock - on_hand) DESC;
 
--- 6. Recent audit log trail
 SELECT created_at, user_email, module, action, entity_ref, severity
 FROM audit_logs
 ORDER BY id DESC
 LIMIT 25;`;
+
+export function stripSqlComments(sql: string): string {
+  return sql
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('--'))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 export const CLOUDFLARE_WRANGLER_COMMANDS = [
   {
