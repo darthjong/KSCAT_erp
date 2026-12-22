@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
+  AlertCircle,
   Check,
   Copy,
   Download,
@@ -11,6 +12,7 @@ import {
   Palette,
   Plus,
   QrCode,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -61,6 +63,8 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
   const [effectCat, setEffectCat] = useState<BannerEffectCategory>('all');
   const [themeCat, setThemeCat] = useState<CardThemeCategory>('all');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [saving, setSaving] = useState(false);
   const [isNew, setIsNew] = useState(true);
   const [leads, setLeads] = useState<DigitalCardLead[]>([]);
@@ -68,6 +72,8 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedShort, setCopiedShort] = useState(false);
   const [copiedSig, setCopiedSig] = useState(false);
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
 
   const [card, setCard] = useState<DigitalBusinessCard>({
     slug: currentUser.username || 'my-card',
@@ -106,6 +112,7 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError('');
     apiRequest<{ card: DigitalBusinessCard; leads: DigitalCardLead[]; isNew: boolean }>(
       '/api/profile/business-card'
     )
@@ -125,7 +132,9 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
       })
       .catch((err) => {
         if (!active) return;
-        onNotify(err instanceof Error ? err.message : 'Unable to load your digital business card.', 'error');
+        const msg = err instanceof Error ? err.message : 'Unable to load your digital business card.';
+        setLoadError(msg);
+        onNotifyRef.current(msg, 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -133,7 +142,7 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
     return () => {
       active = false;
     };
-  }, [onNotify]);
+  }, [reloadTick]);
 
   const shareUrl = useMemo(() => buildCardShareUrl(card.slug || 'my-card'), [card.slug]);
   const shortUrl = useMemo(
@@ -262,6 +271,25 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
 
   return (
     <div className="space-y-5">
+      {loadError && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Could not sync saved card from server ({loadError}). You can retry loading or edit and save your card below.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-amber-900 dark:text-amber-100 hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>

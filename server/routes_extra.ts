@@ -15245,8 +15245,97 @@ END:VEVENT`
   };
 
   const makeShortCode = (seed: string): string => {
-    const hash = crypto.createHash('sha256').update(seed).digest('hex');
-    return hash.slice(0, 6);
+    let h1 = 0x811c9dc5;
+    let h2 = 0x01000193;
+    const str = String(seed || 'card');
+    for (let i = 0; i < str.length; i += 1) {
+      const c = str.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 ^= c + i;
+      h2 = Math.imul(h2, 0x85ebca6b);
+    }
+    return ((h1 >>> 0).toString(36) + (h2 >>> 0).toString(36)).slice(0, 6).padEnd(6, '0');
+  };
+
+  let businessCardSchemaReady = false;
+  const ensureBusinessCardSchema = async () => {
+    if (businessCardSchemaReady) return;
+    try {
+      await db.exec(
+        `CREATE TABLE IF NOT EXISTS digital_business_cards (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+          slug TEXT NOT NULL UNIQUE,
+          is_published INTEGER NOT NULL DEFAULT 1,
+          template TEXT NOT NULL DEFAULT 'wave',
+          accent_color TEXT NOT NULL DEFAULT '#c2410c',
+          secondary_color TEXT NOT NULL DEFAULT '#18181b',
+          display_name TEXT NOT NULL DEFAULT '',
+          pronouns TEXT NOT NULL DEFAULT '',
+          job_title TEXT NOT NULL DEFAULT '',
+          department TEXT NOT NULL DEFAULT '',
+          company_name TEXT NOT NULL DEFAULT '',
+          headline TEXT NOT NULL DEFAULT '',
+          bio TEXT NOT NULL DEFAULT '',
+          avatar_url TEXT NOT NULL DEFAULT '',
+          cover_url TEXT NOT NULL DEFAULT '',
+          company_logo_url TEXT NOT NULL DEFAULT '',
+          email TEXT NOT NULL DEFAULT '',
+          phone TEXT NOT NULL DEFAULT '',
+          viber TEXT NOT NULL DEFAULT '',
+          whatsapp TEXT NOT NULL DEFAULT '',
+          website TEXT NOT NULL DEFAULT '',
+          location TEXT NOT NULL DEFAULT '',
+          address TEXT NOT NULL DEFAULT '',
+          booking_url TEXT NOT NULL DEFAULT '',
+          banner_pos_x INTEGER NOT NULL DEFAULT 50,
+          banner_pos_y INTEGER NOT NULL DEFAULT 25,
+          banner_animation TEXT NOT NULL DEFAULT 'aurora_ribbon',
+          theme_preset TEXT NOT NULL DEFAULT 'summer_coast',
+          short_code TEXT NOT NULL DEFAULT '',
+          links_json TEXT NOT NULL DEFAULT '[]',
+          view_count INTEGER NOT NULL DEFAULT 0,
+          vcf_downloads INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );`
+      );
+      await db.exec(
+        `CREATE TABLE IF NOT EXISTS digital_card_leads (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          card_id INTEGER NOT NULL REFERENCES digital_business_cards(id) ON DELETE CASCADE,
+          full_name TEXT NOT NULL,
+          email TEXT NOT NULL DEFAULT '',
+          phone TEXT NOT NULL DEFAULT '',
+          company TEXT NOT NULL DEFAULT '',
+          job_title TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'card_exchange',
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );`
+      );
+      const cols = (await db.prepare('PRAGMA table_info(digital_business_cards)').all()) as Array<{
+        name: string;
+      }>;
+      const have = new Set(cols.map((c) => c.name));
+      const extras: Array<[string, string]> = [
+        ['viber', "TEXT NOT NULL DEFAULT ''"],
+        ['banner_pos_x', 'INTEGER NOT NULL DEFAULT 50'],
+        ['banner_pos_y', 'INTEGER NOT NULL DEFAULT 25'],
+        ['banner_animation', "TEXT NOT NULL DEFAULT 'aurora_ribbon'"],
+        ['theme_preset', "TEXT NOT NULL DEFAULT 'summer_coast'"],
+        ['short_code', "TEXT NOT NULL DEFAULT ''"],
+      ];
+      for (const [col, def] of extras) {
+        if (!have.has(col)) {
+          await db.exec(`ALTER TABLE digital_business_cards ADD COLUMN ${col} ${def}`);
+        }
+      }
+      businessCardSchemaReady = true;
+    } catch (err) {
+      console.error('ensureBusinessCardSchema failed:', err);
+    }
   };
 
   const mapLeadRow = (row: Record<string, unknown>) => ({
@@ -15263,77 +15352,101 @@ END:VEVENT`
   });
 
   router.get('/profile/business-card', authenticate, async (req: AuthenticatedReq, res) => {
-    const userId = req.authUser!.id;
-    let row = (await db
-      .prepare('SELECT * FROM digital_business_cards WHERE user_id = ?')
-      .get(userId)) as Record<string, unknown> | undefined;
-
-    if (!row) {
-      const userRow = (await db
-        .prepare('SELECT full_name, username, email, phone, job_title, department FROM users WHERE id = ?')
+    try {
+      await ensureBusinessCardSchema();
+      const userId = req.authUser!.id;
+      const row = (await db
+        .prepare('SELECT * FROM digital_business_cards WHERE user_id = ?')
         .get(userId)) as Record<string, unknown> | undefined;
-      const sysRow = (await db
-        .prepare('SELECT company_name, company_address, company_phone, theme_accent FROM system_settings WHERE id = 1')
-        .get()) as Record<string, unknown> | undefined;
 
-      const baseName = String(userRow?.full_name || req.authUser!.full_name || 'Team Member');
-      const baseSlug = slugifyCard(String(userRow?.username || baseName)) || `user-${userId}`;
-      const existingSlug = await db
-        .prepare('SELECT id FROM digital_business_cards WHERE slug = ?')
-        .get(baseSlug);
-      const uniqueSlug = existingSlug ? `${baseSlug}-${userId}` : baseSlug;
+      if (!row) {
+        let userRow: Record<string, unknown> | undefined;
+        try {
+          userRow = (await db
+            .prepare('SELECT * FROM users WHERE id = ?')
+            .get(userId)) as Record<string, unknown> | undefined;
+        } catch {
+          userRow = undefined;
+        }
+        let sysRow: Record<string, unknown> | undefined;
+        try {
+          sysRow = (await db
+            .prepare('SELECT * FROM system_settings WHERE id = 1')
+            .get()) as Record<string, unknown> | undefined;
+        } catch {
+          sysRow = undefined;
+        }
 
-      return res.json({
-        card: {
-          slug: uniqueSlug,
-          isPublished: true,
-          template: 'wave',
-          accentColor: safeColorHex(sysRow?.theme_accent, '#0369a1'),
-          secondaryColor: '#0f172a',
-          displayName: baseName,
-          pronouns: '',
-          jobTitle: String(userRow?.job_title || ''),
-          department: String(userRow?.department || ''),
-          companyName: String(sysRow?.company_name || 'KS Cross Asia Technologies Inc.'),
-          headline: '',
-          bio: '',
-          avatarUrl: '',
-          coverUrl: '',
-          companyLogoUrl: '/assets/aistudio/kscat_logo_5a3936b7.png',
-          email: String(userRow?.email || req.authUser!.email || ''),
-          phone: String(userRow?.phone || ''),
-          viber: String(userRow?.phone || ''),
-          whatsapp: String(userRow?.phone || ''),
-          website: '',
-          location: 'Metro Manila, Philippines',
-          address: String(sysRow?.company_address || ''),
-          bookingUrl: '',
-          bannerPosX: 50,
-          bannerPosY: 25,
-          bannerAnimation: 'aurora_ribbon',
-          themePreset: 'corporate_blue',
-          shortCode: makeShortCode(uniqueSlug),
-          links: [],
-          viewCount: 0,
-          vcfDownloads: 0,
-        },
-        leads: [],
-        isNew: true,
+        const baseName = String(userRow?.full_name || req.authUser!.full_name || 'Team Member');
+        const baseSlug = slugifyCard(String(userRow?.username || req.authUser!.username || baseName)) || `user-${userId}`;
+        const existingSlug = await db
+          .prepare('SELECT id FROM digital_business_cards WHERE slug = ?')
+          .get(baseSlug);
+        const uniqueSlug = existingSlug ? `${baseSlug}-${userId}` : baseSlug;
+
+        return res.json({
+          card: {
+            slug: uniqueSlug,
+            isPublished: true,
+            template: 'wave',
+            accentColor: safeColorHex(sysRow?.theme_accent, '#0369a1'),
+            secondaryColor: '#0f172a',
+            displayName: baseName,
+            pronouns: '',
+            jobTitle: String(userRow?.job_title || ''),
+            department: String(userRow?.department || ''),
+            companyName: String(sysRow?.company_name || 'KS Cross Asia Technologies Inc.'),
+            headline: '',
+            bio: '',
+            avatarUrl: '',
+            coverUrl: '',
+            companyLogoUrl: '/assets/aistudio/kscat_logo_5a3936b7.png',
+            email: String(userRow?.email || req.authUser!.email || ''),
+            phone: String(userRow?.phone || ''),
+            viber: String(userRow?.phone || ''),
+            whatsapp: String(userRow?.phone || ''),
+            website: '',
+            location: 'Metro Manila, Philippines',
+            address: String(sysRow?.company_address || ''),
+            bookingUrl: '',
+            bannerPosX: 50,
+            bannerPosY: 25,
+            bannerAnimation: 'aurora_ribbon',
+            themePreset: 'corporate_blue',
+            shortCode: makeShortCode(uniqueSlug),
+            links: [],
+            viewCount: 0,
+            vcfDownloads: 0,
+          },
+          leads: [],
+          isNew: true,
+        });
+      }
+
+      let leadRows: Record<string, unknown>[] = [];
+      try {
+        leadRows = (await db
+          .prepare('SELECT * FROM digital_card_leads WHERE card_id = ? ORDER BY id DESC LIMIT 100')
+          .all(Number(row.id))) as Record<string, unknown>[];
+      } catch {
+        leadRows = [];
+      }
+
+      res.json({
+        card: mapCardRow(row),
+        leads: leadRows.map(mapLeadRow),
+        isNew: false,
+      });
+    } catch (err) {
+      console.error('GET /profile/business-card error:', err);
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to load digital business card.',
       });
     }
-
-    const leadRows = (await db
-      .prepare('SELECT * FROM digital_card_leads WHERE card_id = ? ORDER BY id DESC LIMIT 100')
-      .all(Number(row.id))) as Record<string, unknown>[];
-
-    res.json({
-      card: mapCardRow(row),
-      leads: leadRows.map(mapLeadRow),
-      isNew: false,
-    });
   });
 
   router.put('/profile/business-card', authenticate, async (req: AuthenticatedReq, res) => {
+    await ensureBusinessCardSchema();
     const userId = req.authUser!.id;
     const body = (req.body || {}) as Record<string, unknown>;
     const displayName = String(body.displayName || '').trim().slice(0, 120);
@@ -15473,6 +15586,7 @@ END:VEVENT`
   });
 
   router.delete('/profile/business-card/leads/:id', authenticate, async (req: AuthenticatedReq, res) => {
+    await ensureBusinessCardSchema();
     const leadId = Number(req.params.id);
     if (!Number.isFinite(leadId)) {
       res.status(400).json({ error: 'Invalid lead ID.' });
@@ -15492,6 +15606,7 @@ END:VEVENT`
   });
 
   router.get('/public/card/:slug', async (req, res) => {
+    await ensureBusinessCardSchema();
     const slug = slugifyCard(String(req.params.slug || ''));
     const row = (await db
       .prepare('SELECT * FROM digital_business_cards WHERE (slug = ? OR short_code = ?) AND is_published = 1')

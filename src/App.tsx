@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Boxes,
   Building2,
@@ -264,12 +264,12 @@ export default function App() {
     }
   }
 
-  function notify(message: string, type: 'success' | 'error' = 'success') {
+  const notify = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     window.setTimeout(() => {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3600);
-  }
+  }, []);
 
   async function refreshCurrentUser() {
     try {
