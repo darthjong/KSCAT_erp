@@ -148,8 +148,109 @@
   .kscat-anim-firework,
   .kscat-anim-confetti,
   .kscat-anim-slice,
-  .kscat-anim-glow {
+  .kscat-anim-glow,
+  .erp-fade-up {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
+
+/* Rich Dark Mode & Frosted Glass ERP Design System */
+@keyframes erp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.erp-fade-up {
+  animation: erp-fade-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.erp-shell-bg {
+  background-color: var(--erp-surface-50);
+  background-image:
+    radial-gradient(ellipse 70% 50% at 10% -5%, color-mix(in srgb, var(--erp-accent-400) 9%, transparent), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 92% 8%, rgba(56, 189, 248, 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+
+.dark .erp-shell-bg {
+  background-color: #060912;
+  background-image:
+    radial-gradient(ellipse 65% 45% at 12% -8%, color-mix(in srgb, var(--erp-accent-500) 16%, transparent), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 88% 4%, rgba(56, 189, 248, 0.12), transparent 58%),
+    radial-gradient(ellipse 50% 45% at 50% 108%, rgba(99, 102, 241, 0.10), transparent 62%);
+  background-attachment: fixed;
+}
+
+.erp-glass {
+  background: rgba(255, 255, 255, 0.80);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(24, 24, 27, 0.08);
+  box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.dark .erp-glass {
+  background: linear-gradient(155deg, rgba(19, 26, 44, 0.76), rgba(10, 15, 28, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 32px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.erp-glass-subtle {
+  background: rgba(244, 244, 245, 0.78);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(24, 24, 27, 0.08);
+}
+
+.dark .erp-glass-subtle {
+  background: rgba(17, 24, 39, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.erp-tab-bar {
+  background: rgba(228, 228, 231, 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(24, 24, 27, 0.06);
+}
+
+.dark .erp-tab-bar {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.erp-tab-active {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.14);
+}
+
+.dark .erp-tab-active {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--erp-accent-500) 24%, rgba(30, 41, 59, 0.95)), rgba(30, 41, 59, 0.92));
+  border: 1px solid color-mix(in srgb, var(--erp-accent-400) 35%, rgba(255, 255, 255, 0.08));
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.55);
+}
+
+.erp-scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.erp-scroll-x::-webkit-scrollbar {
+  height: 5px;
+}
+
+.erp-scroll-x::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
 

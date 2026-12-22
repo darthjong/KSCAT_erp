@@ -13,9 +13,13 @@ import {
   Repeat,
   Scale,
   Target,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
+import { formatCurrency, formatDate } from '../lib/format';
+import { exportTableToPdf } from '../lib/pdfExport';
 import type {
   AccountingAccount,
   AgingBucketSummary,
@@ -42,6 +46,8 @@ import type {
   TaxRateItem,
   ThirdParty,
 } from '../types/erp';
+import { ErpKpiStrip, type ErpKpiItem } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { ConfirmDeleteModal } from './Modal';
 import { FeatureGuide } from './FeatureGuide';
 import { FinanceAccountingSection } from './finance/FinanceAccountingSection';
@@ -325,18 +331,183 @@ export function BillingView({ permissions, enabledModules, focusHint, onNotify }
     }
   }
 
+  const totalCashBalance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const openCustomerCount = invoices.filter(
+    (i) => i.invoice_type === 'customer' && i.status !== 'paid' && i.status !== 'cancelled'
+  ).length;
+  const overdueAr =
+    agingSummary.ar.days_1_30 + agingSummary.ar.days_31_60 + agingSummary.ar.days_61_plus;
+  const netIncome = financialStatements.profitAndLoss.netIncome || 0;
+  const netMarginPct = financialStatements.profitAndLoss.netMarginPct || 0;
+
+  function getFinanceExportPayload() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'supplier_bills') {
+      const bills = invoices.filter((i) => i.invoice_type === 'supplier');
+      return {
+        title: 'Supplier Bills & Payables',
+        subtitle: 'Vendor Bills, Due Dates & Payment Balances',
+        moduleLabel: 'Finance · Accounts Payable',
+        filename: `kscat-supplier-bills-${today}`,
+        columns: [
+          { header: 'Ref', key: 'ref' as keyof Invoice },
+          { header: 'Supplier', key: 'third_party_name' as keyof Invoice },
+          { header: 'Issue Date', format: (i: Invoice) => formatDate(i.issue_date) },
+          { header: 'Due Date', format: (i: Invoice) => formatDate(i.due_date) },
+          { header: 'Total (TTC)', format: (i: Invoice) => formatCurrency(i.total_ttc) },
+          { header: 'Paid', format: (i: Invoice) => formatCurrency(i.amount_paid) },
+          { header: 'Status', format: (i: Invoice) => i.status.toUpperCase() },
+        ],
+        rows: bills as unknown[],
+      };
+    }
+    if (tab === 'treasury' || tab === 'bank_reconciliation') {
+      return {
+        title: 'Treasury Bank Accounts',
+        subtitle: 'Active Cash Accounts & Current Balances',
+        moduleLabel: 'Finance · Treasury',
+        filename: `kscat-treasury-accounts-${today}`,
+        columns: [
+          { header: 'Account', key: 'name' as keyof BankAccount },
+          { header: 'Bank', key: 'bank_name' as keyof BankAccount },
+          { header: 'IBAN / Number', key: 'account_number' as keyof BankAccount },
+          { header: 'Currency', key: 'currency' as keyof BankAccount },
+          { header: 'Balance', format: (a: BankAccount) => formatCurrency(a.balance) },
+        ],
+        rows: accounts as unknown[],
+      };
+    }
+    if (tab === 'fixed_assets') {
+      return {
+        title: 'Fixed Assets Register',
+        subtitle: 'Capitalized Equipment, Cost & Net Book Value',
+        moduleLabel: 'Finance · Fixed Assets',
+        filename: `kscat-fixed-assets-${today}`,
+        columns: [
+          { header: 'Ref', key: 'ref' as keyof FixedAssetItem },
+          { header: 'Asset', key: 'name' as keyof FixedAssetItem },
+          { header: 'Category', key: 'category' as keyof FixedAssetItem },
+          { header: 'Acquired', format: (a: FixedAssetItem) => formatDate(a.acquisition_date) },
+          { header: 'Cost', format: (a: FixedAssetItem) => formatCurrency(a.purchase_cost) },
+          { header: 'Net Book Value', format: (a: FixedAssetItem) => formatCurrency(a.net_book_value) },
+          { header: 'Status', format: (a: FixedAssetItem) => a.status.toUpperCase() },
+        ],
+        rows: fixedAssets as unknown[],
+      };
+    }
+    const arInvoices = invoices.filter((i) => i.invoice_type === 'customer');
+    return {
+      title: 'Customer Invoices & Receivables',
+      subtitle: 'Issued AR Invoices, Due Dates & Collection Balances',
+      moduleLabel: 'Finance · Accounts Receivable',
+      filename: `kscat-customer-invoices-${today}`,
+      columns: [
+        { header: 'Ref', key: 'ref' as keyof Invoice },
+        { header: 'Customer', key: 'third_party_name' as keyof Invoice },
+        { header: 'Issue Date', format: (i: Invoice) => formatDate(i.issue_date) },
+        { header: 'Due Date', format: (i: Invoice) => formatDate(i.due_date) },
+        { header: 'Total (TTC)', format: (i: Invoice) => formatCurrency(i.total_ttc) },
+        { header: 'Paid', format: (i: Invoice) => formatCurrency(i.amount_paid) },
+        { header: 'Status', format: (i: Invoice) => i.status.toUpperCase() },
+      ],
+      rows: arInvoices as unknown[],
+    };
+  }
+
+  function handleExportCsv() {
+    const payload = getFinanceExportPayload();
+    exportTableToCsv({
+      filename: `${payload.filename}.csv`,
+      columns: payload.columns as Array<{ header: string; key?: keyof Record<string, unknown>; format?: (row: Record<string, unknown>) => string }>,
+      rows: payload.rows as Array<Record<string, unknown>>,
+    });
+    onNotify(`${payload.title} exported as CSV.`);
+  }
+
+  function handleExportPdf() {
+    const payload = getFinanceExportPayload();
+    exportTableToPdf({
+      title: payload.title,
+      subtitle: payload.subtitle,
+      moduleLabel: payload.moduleLabel,
+      filename: `${payload.filename}.pdf`,
+      orientation: 'landscape',
+      columns: payload.columns as Array<{ header: string; key?: keyof Record<string, unknown>; format?: (row: Record<string, unknown>) => string }>,
+      rows: payload.rows as Array<Record<string, unknown>>,
+    });
+    onNotify(`${payload.title} exported as PDF.`);
+  }
+
+  const financeKpis: ErpKpiItem[] = [
+    {
+      id: 'cash',
+      label: 'Total Cash Position',
+      value: formatCurrency(totalCashBalance),
+      sublabel: `${accounts.length} active bank account${accounts.length === 1 ? '' : 's'}`,
+      icon: Landmark,
+      tone: 'emerald',
+      active: tab === 'treasury',
+      onClick: () => setTab('treasury'),
+    },
+    {
+      id: 'ar',
+      label: 'Open Receivables (AR)',
+      value: formatCurrency(agingSummary.ar.total),
+      sublabel: overdueAr > 0 ? `${formatCurrency(overdueAr)} overdue` : 'All current',
+      icon: Receipt,
+      tone: overdueAr > 0 ? 'amber' : 'sky',
+      progressPct:
+        agingSummary.ar.total > 0 ? (agingSummary.ar.current / agingSummary.ar.total) * 100 : 100,
+      active: tab === 'customer_invoices',
+      onClick: () => setTab('customer_invoices'),
+    },
+    {
+      id: 'ap',
+      label: 'Open Payables (AP)',
+      value: formatCurrency(agingSummary.ap.total),
+      sublabel: `${invoices.filter((i) => i.invoice_type === 'supplier').length} supplier bills logged`,
+      icon: Wallet,
+      tone: 'rose',
+      active: tab === 'supplier_bills',
+      onClick: () => setTab('supplier_bills'),
+    },
+    {
+      id: 'net-income',
+      label: 'Net Income (P&L)',
+      value: formatCurrency(netIncome),
+      sublabel: `${netMarginPct.toFixed(1)}% net profit margin`,
+      icon: TrendingUp,
+      tone: netIncome >= 0 ? 'emerald' : 'rose',
+      active: tab === 'accounting',
+      onClick: () => setTab(showAccounting ? 'accounting' : 'tax_fx'),
+    },
+    {
+      id: 'open-inv',
+      label: 'Unpaid AR Invoices',
+      value: String(openCustomerCount),
+      sublabel: `${recurringInvoices.length} recurring schedules`,
+      icon: Repeat,
+      tone: 'accent',
+      active: tab === 'recurring_invoices',
+      onClick: () => setTab('recurring_invoices'),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-white">
             Finance, Project Accounting &amp; Treasury
           </h1>
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
             AR/AP aging, project job costing &amp; P&amp;L, automated financial statements, fiscal locks, bank reconciliation, fixed assets, tax codes, and multi-currency FX.
           </p>
         </div>
+        <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
       </div>
+
+      {!loading && <ErpKpiStrip items={financeKpis} />}
 
       {/* Finance & Accounting Navigation Cards */}
       <nav aria-label="Finance and accounting sections" className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-2.5">
@@ -452,10 +623,10 @@ export function BillingView({ permissions, enabledModules, focusHint, onNotify }
               type="button"
               onClick={() => setTab(key)}
               aria-pressed={isActive}
-              className={`group text-left p-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 ${
+              className={`group text-left p-3 rounded-xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-600 ${
                 isActive
-                  ? 'border-orange-600 dark:border-orange-500 bg-orange-50/70 dark:bg-orange-950/30 ring-1 ring-orange-600/20'
-                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40'
+                  ? 'erp-tab-active border border-orange-500/60 dark:border-orange-400/50 ring-1 ring-orange-500/20 -translate-y-0.5'
+                  : 'erp-glass hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-white/20'
               }`}
             >
               <div className="flex items-center justify-between gap-2">

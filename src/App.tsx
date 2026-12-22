@@ -533,7 +533,7 @@ export default function App() {
   const currentNav = visibleNav.find((n) => n.key === activeModule) ?? visibleNav[0];
 
   return (
-    <div className="relative min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex">
+    <div className="erp-shell-bg relative min-h-screen text-zinc-900 dark:text-zinc-100 flex">
       {/* Animated Generative Background on Dashboard */}
       {currentNav?.key === 'dashboard' && (
         <Suspense fallback={null}>
@@ -548,14 +548,14 @@ export default function App() {
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-zinc-950/50 lg:hidden"
+          className="fixed inset-0 z-40 bg-zinc-950/60 backdrop-blur-xs lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Left Navigation Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-r border-zinc-200 dark:border-zinc-800 flex flex-col transition-transform duration-150 lg:relative lg:z-20 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/85 dark:bg-[#0b101f]/82 backdrop-blur-xl border-r border-zinc-200/80 dark:border-white/10 flex flex-col transition-transform duration-200 lg:relative lg:z-20 lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -635,7 +635,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract */}
-        <header className="h-14 px-4 sm:px-6 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 sm:gap-6 sticky top-0 z-30">
+        <header className="h-14 px-4 sm:px-6 bg-white/75 dark:bg-[#0b101f]/72 backdrop-blur-xl border-b border-zinc-200/80 dark:border-white/10 flex items-center justify-between gap-3 sm:gap-6 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0 shrink-0">
             <button
               type="button"

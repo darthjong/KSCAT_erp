@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, Barcode, Boxes, FileDown, Layers, PackageCheck, Pencil, Plus, Search, Trash2, Warehouse as WarehouseIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Barcode,
+  Boxes,
+  Layers,
+  PackageCheck,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  TrendingUp,
+  Warehouse as WarehouseIcon,
+} from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { formatDateRangeLabel, matchesAnyDateInRange, matchesDateRange } from '../lib/dateRange';
 import { formatCurrency, formatDateTime } from '../lib/format';
 import { exportTableToPdf } from '../lib/pdfExport';
@@ -15,6 +29,8 @@ import type {
   Warehouse,
 } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip, type ErpKpiItem } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { StatusText } from './StatusText';
@@ -69,6 +85,7 @@ const INVENTORY_TAB_GUIDES: Record<
 export function InventoryView({ permissions, focusHint, onNotify }: InventoryViewProps) {
   const [tab, setTab] = useState<'catalog' | 'warehouses' | 'lots' | 'variants' | 'movements'>('catalog');
   const [search, setSearch] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [stockLevels, setStockLevels] = useState<StockLevel[]>([]);
@@ -470,13 +487,35 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
     }
   }
 
-  const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.ref.toLowerCase().includes(search.toLowerCase()) ||
-      p.category.toLowerCase().includes(search.toLowerCase()) ||
-      (p.barcode ?? '').toLowerCase().includes(search.toLowerCase())
+  const physicalProductsAll = useMemo(
+    () => products.filter((p) => p.product_type === 'product'),
+    [products]
   );
+  const lowStockCount = useMemo(
+    () => physicalProductsAll.filter((p) => p.total_stock <= (p.min_stock || 0)).length,
+    [physicalProductsAll]
+  );
+  const totalStockUnits = useMemo(
+    () => physicalProductsAll.reduce((sum, p) => sum + (p.total_stock || 0), 0),
+    [physicalProductsAll]
+  );
+  const totalInventoryCostValue = useMemo(
+    () => physicalProductsAll.reduce((sum, p) => sum + p.cost_price * p.total_stock, 0),
+    [physicalProductsAll]
+  );
+
+  const filteredProducts = products.filter((p) => {
+    if (lowStockOnly && (p.product_type !== 'product' || p.total_stock > (p.min_stock || 0))) {
+      return false;
+    }
+    const q = search.toLowerCase();
+    return (
+      p.name.toLowerCase().includes(q) ||
+      p.ref.toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q) ||
+      (p.barcode ?? '').toLowerCase().includes(q)
+    );
+  });
 
   const filteredLots = useMemo(
     () => lots.filter((l) => matchesAnyDateInRange([l.manufacture_date, l.expiry_date], dateFrom, dateTo)),
@@ -606,19 +645,161 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
     onNotify('Inventory PDF report downloaded.');
   }
 
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'catalog') {
+      exportTableToCsv({
+        filename: `kscat-product-catalog-${today}.csv`,
+        columns: [
+          { header: 'SKU', key: 'ref' },
+          { header: 'Item Name', key: 'name' },
+          { header: 'Barcode', format: (p: ProductItem) => p.barcode || '' },
+          { header: 'Type', key: 'product_type' },
+          { header: 'Category', key: 'category' },
+          { header: 'Cost Price', format: (p: ProductItem) => p.cost_price.toFixed(2) },
+          { header: 'Sell Price', format: (p: ProductItem) => p.sell_price.toFixed(2) },
+          { header: 'Min Stock', format: (p: ProductItem) => String(p.min_stock) },
+          { header: 'On Hand', format: (p: ProductItem) => (p.product_type === 'service' ? 'Service' : String(p.total_stock)) },
+        ],
+        rows: filteredProducts,
+      });
+    } else if (tab === 'warehouses') {
+      exportTableToCsv({
+        filename: `kscat-warehouse-matrix-${today}.csv`,
+        columns: [
+          { header: 'SKU', key: 'ref' },
+          { header: 'Product', key: 'name' },
+          ...warehouses.map((w) => ({
+            header: w.ref,
+            format: (p: ProductItem) => String(getWarehouseStock(p.id, w.id)),
+          })),
+          { header: 'Total Units', format: (p: ProductItem) => String(p.total_stock) },
+        ],
+        rows: physicalProductsAll,
+      });
+    } else if (tab === 'lots') {
+      exportTableToCsv({
+        filename: `kscat-lots-serials-${today}.csv`,
+        columns: [
+          { header: 'Lot / Batch', key: 'lot_number' },
+          { header: 'Serial Range', format: (l: ProductLot) => l.serial_number || '' },
+          { header: 'SKU', key: 'product_ref' },
+          { header: 'Product', key: 'product_name' },
+          { header: 'Warehouse', key: 'warehouse_name' },
+          { header: 'Expiry', format: (l: ProductLot) => l.expiry_date || '' },
+          { header: 'Qty', format: (l: ProductLot) => String(l.quantity) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredLots,
+      });
+    } else if (tab === 'variants') {
+      exportTableToCsv({
+        filename: `kscat-product-variants-${today}.csv`,
+        columns: [
+          { header: 'Variant SKU', format: (v: ProductVariant) => `${v.product_ref}-${v.sku_suffix}` },
+          { header: 'Base Product', key: 'product_name' },
+          { header: 'Attribute', key: 'attribute_name' },
+          { header: 'Value', key: 'attribute_value' },
+          { header: 'Effective Price', format: (v: ProductVariant) => (v.base_sell_price + v.price_delta).toFixed(2) },
+          { header: 'Stock', format: (v: ProductVariant) => String(v.stock_qty) },
+        ],
+        rows: variants,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-stock-movements-${today}.csv`,
+        columns: [
+          { header: 'Timestamp', format: (m: StockMovement) => formatDateTime(m.created_at) },
+          { header: 'SKU', key: 'product_ref' },
+          { header: 'Product', key: 'product_name' },
+          { header: 'Warehouse', key: 'warehouse_name' },
+          { header: 'Type', key: 'movement_type' },
+          { header: 'Qty Delta', format: (m: StockMovement) => String(m.quantity_delta) },
+          { header: 'Doc Ref', format: (m: StockMovement) => m.doc_ref || '' },
+          { header: 'Reason', key: 'reason' },
+          { header: 'Actor', key: 'created_by' },
+        ],
+        rows: filteredMovements,
+      });
+    }
+    onNotify('Inventory CSV spreadsheet downloaded.');
+  }
+
+  const inventoryKpis: ErpKpiItem[] = [
+    {
+      id: 'skus',
+      label: 'Physical SKUs',
+      value: String(physicalProductsAll.length),
+      sublabel: `${products.length - physicalProductsAll.length} billable services`,
+      icon: Boxes,
+      tone: 'accent',
+      active: tab === 'catalog' && !lowStockOnly,
+      onClick: () => {
+        setTab('catalog');
+        setLowStockOnly(false);
+      },
+    },
+    {
+      id: 'units',
+      label: 'Total Units On Hand',
+      value: totalStockUnits.toLocaleString(),
+      sublabel: `${lots.length} active batch/serial lots`,
+      icon: PackageCheck,
+      tone: 'sky',
+      active: tab === 'lots',
+      onClick: () => setTab('lots'),
+    },
+    {
+      id: 'low-stock',
+      label: 'Low-Stock Alerts',
+      value: String(lowStockCount),
+      sublabel: lowStockCount > 0 ? 'Click to filter SKUs below min' : 'All SKUs above minimum',
+      icon: AlertTriangle,
+      tone: lowStockCount > 0 ? 'rose' : 'emerald',
+      active: tab === 'catalog' && lowStockOnly,
+      onClick: () => {
+        setTab('catalog');
+        setLowStockOnly((prev) => !prev);
+      },
+    },
+    {
+      id: 'valuation',
+      label: 'Stock Cost Value',
+      value: formatCurrency(totalInventoryCostValue),
+      sublabel: `${variants.length} SKU variants tracked`,
+      icon: TrendingUp,
+      tone: 'emerald',
+      active: tab === 'variants',
+      onClick: () => setTab('variants'),
+    },
+    {
+      id: 'warehouses',
+      label: 'Active Warehouses',
+      value: String(warehouses.filter((w) => w.status === 'active').length || warehouses.length),
+      sublabel: `${movements.length} recorded stock movements`,
+      icon: WarehouseIcon,
+      tone: 'slate',
+      active: tab === 'warehouses',
+      onClick: () => setTab('warehouses'),
+    },
+  ];
+
   return (
     <div className="space-y-5">
       <ModuleHeader
         title="Products, Warehouses & Stock"
         description="Manage product and service catalogs, barcodes, multi-warehouse stock levels, batch/serial traceability, variants, and inventory movements."
       />
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="inline-flex flex-wrap items-center p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800 self-start">
+
+      {!loading && <ErpKpiStrip items={inventoryKpis} />}
+
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full self-start">
           <button
             type="button"
             onClick={() => setTab('catalog')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
-              tab === 'catalog' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              tab === 'catalog' ? 'erp-tab-active text-zinc-900 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Boxes className="w-3.5 h-3.5" />
@@ -627,8 +808,8 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
           <button
             type="button"
             onClick={() => setTab('warehouses')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
-              tab === 'warehouses' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              tab === 'warehouses' ? 'erp-tab-active text-zinc-900 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <WarehouseIcon className="w-3.5 h-3.5" />
@@ -637,8 +818,8 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
           <button
             type="button"
             onClick={() => setTab('lots')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
-              tab === 'lots' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              tab === 'lots' ? 'erp-tab-active text-zinc-900 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <PackageCheck className="w-3.5 h-3.5" />
@@ -647,8 +828,8 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
           <button
             type="button"
             onClick={() => setTab('variants')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
-              tab === 'variants' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              tab === 'variants' ? 'erp-tab-active text-zinc-900 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -657,8 +838,8 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
           <button
             type="button"
             onClick={() => setTab('movements')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
-              tab === 'movements' ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs' : 'text-zinc-600 dark:text-zinc-400'
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+              tab === 'movements' ? 'erp-tab-active text-zinc-900 dark:text-white' : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
@@ -666,28 +847,35 @@ export function InventoryView({ permissions, focusHint, onNotify }: InventoryVie
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {tab === 'catalog' && (
-            <div className="relative flex-1 md:w-56">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search SKU, barcode, name..."
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900"
-              />
-            </div>
+            <>
+              <div className="relative flex-1 min-w-[180px] md:w-52">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search SKU, barcode, name..."
+                  className="erp-glass-subtle w-full pl-9 pr-3 py-2 text-xs rounded-xl text-zinc-900 dark:text-zinc-100"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setLowStockOnly((prev) => !prev)}
+                className={`px-3 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                  lowStockOnly
+                    ? 'bg-rose-600 text-white shadow-sm shadow-rose-900/25'
+                    : 'erp-glass-subtle text-zinc-700 dark:text-zinc-200 hover:bg-white/80 dark:hover:bg-white/10'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                <span>Low Stock ({lowStockCount})</span>
+              </button>
+            </>
           )}
 
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Export PDF</span>
-          </button>
+          <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
 
           {canAdjust && (
             <button

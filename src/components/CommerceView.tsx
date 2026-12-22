@@ -3,7 +3,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
-  FileDown,
   FileSignature,
   FileText,
   PackagePlus,
@@ -17,6 +16,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { formatDateRangeLabel, matchesDateRange, overlapsDateRange } from '../lib/dateRange';
 import { formatCurrency, formatDate } from '../lib/format';
 import { exportTableToPdf } from '../lib/pdfExport';
@@ -38,6 +38,8 @@ import type {
   Warehouse,
 } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip, type ErpKpiItem } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { StatusText } from './StatusText';
@@ -1132,23 +1134,218 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
     onNotify('Commercial document PDF downloaded.');
   }
 
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'proposals') {
+      exportTableToCsv({
+        filename: `kscat-proposals-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Customer', key: 'customer_name' },
+          { header: 'Title', key: 'title' },
+          { header: 'Issue Date', format: (p: Proposal) => formatDate(p.issue_date) },
+          { header: 'Valid Until', format: (p: Proposal) => formatDate(p.valid_until) },
+          { header: 'Total (TTC)', format: (p: Proposal) => (p.total_ttc || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredProposals,
+      });
+    } else if (tab === 'sales_orders') {
+      exportTableToCsv({
+        filename: `kscat-sales-orders-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Customer', key: 'customer_name' },
+          { header: 'Source Proposal', format: (o: SalesOrder) => o.proposal_ref || '' },
+          { header: 'Order Date', format: (o: SalesOrder) => formatDate(o.order_date) },
+          { header: 'Total (TTC)', format: (o: SalesOrder) => (o.total_ttc || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredSalesOrders,
+      });
+    } else if (tab === 'purchase_orders') {
+      exportTableToCsv({
+        filename: `kscat-purchase-orders-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Supplier', key: 'supplier_name' },
+          { header: 'Incoterm', format: (po: PurchaseOrder) => po.incoterm || '' },
+          { header: 'Order Date', format: (po: PurchaseOrder) => formatDate(po.order_date) },
+          { header: 'Expected Date', format: (po: PurchaseOrder) => formatDate(po.expected_date) },
+          { header: 'Total (TTC)', format: (po: PurchaseOrder) => (po.total_ttc || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredPurchaseOrders,
+      });
+    } else if (tab === 'opportunities') {
+      exportTableToCsv({
+        filename: `kscat-opportunities-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Opportunity', key: 'title' },
+          { header: 'Account', key: 'party_name' },
+          { header: 'Close Date', format: (o: OpportunityItem) => formatDate(o.close_date) },
+          { header: 'Amount', format: (o: OpportunityItem) => (o.amount || 0).toFixed(2) },
+          { header: 'Probability %', format: (o: OpportunityItem) => String(o.probability) },
+          { header: 'Stage', key: 'stage' },
+        ],
+        rows: filteredOpportunities,
+      });
+    } else if (tab === 'contracts') {
+      exportTableToCsv({
+        filename: `kscat-contracts-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Contract Title', key: 'title' },
+          { header: 'Customer', key: 'customer_name' },
+          { header: 'Cycle', key: 'billing_cycle' },
+          { header: 'Amount', format: (c: ContractItem) => (c.recurring_amount || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredContracts,
+      });
+    } else if (tab === 'shipments') {
+      exportTableToCsv({
+        filename: `kscat-shipments-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Sales Order', key: 'order_ref' },
+          { header: 'Carrier', key: 'carrier' },
+          { header: 'Tracking #', key: 'tracking_number' },
+          { header: 'Ship Date', format: (s: ShipmentItem) => formatDate(s.ship_date) },
+          { header: 'Weight (kg)', format: (s: ShipmentItem) => String(s.weight_kg) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredShipments,
+      });
+    } else if (tab === 'interventions') {
+      exportTableToCsv({
+        filename: `kscat-interventions-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Intervention', key: 'title' },
+          { header: 'Customer', key: 'customer_name' },
+          { header: 'Technician', key: 'technician_name' },
+          { header: 'Date', format: (iv: InterventionItem) => formatDate(iv.scheduled_date) },
+          { header: 'Hours', format: (iv: InterventionItem) => String(iv.duration_hours) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredInterventions,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-supplier-rfqs-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'RFQ Title', key: 'title' },
+          { header: 'Supplier', key: 'supplier_name' },
+          { header: 'Incoterm', key: 'incoterm' },
+          { header: 'Deadline', format: (r: SupplierRfq) => formatDate(r.deadline_date) },
+          { header: 'Estimated Total', format: (r: SupplierRfq) => (r.estimated_total || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: filteredRfqs,
+      });
+    }
+    onNotify('Commercial document CSV downloaded.');
+  }
+
+  const pipelineWeighted = filteredOpportunities.reduce(
+    (sum, o) => sum + (o.amount || 0) * ((o.probability || 0) / 100),
+    0
+  );
+  const proposalTotal = filteredProposals.reduce((sum, p) => sum + (p.total_ttc || 0), 0);
+  const salesOrderTotal = filteredSalesOrders.reduce((sum, o) => sum + (o.total_ttc || 0), 0);
+  const poTotal = filteredPurchaseOrders.reduce((sum, po) => sum + (po.total_ttc || 0), 0);
+  const contractMrr = filteredContracts
+    .filter((c) => c.status === 'active')
+    .reduce((sum, c) => {
+      if (c.billing_cycle === 'annual') return sum + (c.recurring_amount || 0) / 12;
+      if (c.billing_cycle === 'quarterly') return sum + (c.recurring_amount || 0) / 3;
+      return sum + (c.recurring_amount || 0);
+    }, 0);
+
+  const commerceKpis: ErpKpiItem[] = [
+    ...(canSalesRead
+      ? [
+          {
+            id: 'pipeline',
+            label: 'Weighted Pipeline',
+            value: formatCurrency(pipelineWeighted),
+            sublabel: `${filteredOpportunities.length} open opportunities`,
+            icon: Target,
+            tone: 'sky' as const,
+            active: tab === 'opportunities',
+            onClick: () => setTab('opportunities'),
+          },
+          {
+            id: 'proposals',
+            label: 'Quoted Proposals',
+            value: formatCurrency(proposalTotal),
+            sublabel: `${filteredProposals.length} commercial quotes`,
+            icon: FileText,
+            tone: 'accent' as const,
+            active: tab === 'proposals',
+            onClick: () => setTab('proposals'),
+          },
+          {
+            id: 'sales-orders',
+            label: 'Sales Orders Value',
+            value: formatCurrency(salesOrderTotal),
+            sublabel: `${filteredSalesOrders.length} customer orders`,
+            icon: ShoppingCart,
+            tone: 'emerald' as const,
+            active: tab === 'sales_orders',
+            onClick: () => setTab('sales_orders'),
+          },
+          {
+            id: 'contracts',
+            label: 'Active Contract MRR',
+            value: formatCurrency(contractMrr),
+            sublabel: `${filteredContracts.filter((c) => c.status === 'active').length} active retainers`,
+            icon: Repeat,
+            tone: 'slate' as const,
+            active: tab === 'contracts',
+            onClick: () => setTab('contracts'),
+          },
+        ]
+      : []),
+    ...(canPurchRead
+      ? [
+          {
+            id: 'po-spend',
+            label: 'Purchase Order Spend',
+            value: formatCurrency(poTotal),
+            sublabel: `${filteredPurchaseOrders.length} supplier orders`,
+            icon: PackagePlus,
+            tone: 'amber' as const,
+            active: tab === 'purchase_orders',
+            onClick: () => setTab('purchase_orders'),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="space-y-5">
       <ModuleHeader
         title="Proposals, Orders & Purchasing"
         description="Run quote-to-cash sales pipelines, customer orders, contracts, dispatch logistics, field interventions, and supplier procurement."
       />
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800 self-start">
+
+      {!loading && commerceKpis.length > 0 && <ErpKpiStrip items={commerceKpis} />}
+
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full self-start">
           {canSalesRead && (
             <>
               <button
                 type="button"
                 onClick={() => setTab('opportunities')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'opportunities'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Target className="w-3.5 h-3.5" />
@@ -1157,10 +1354,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('proposals')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'proposals'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
@@ -1169,10 +1366,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('sales_orders')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'sales_orders'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
@@ -1181,10 +1378,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('contracts')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'contracts'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Repeat className="w-3.5 h-3.5" />
@@ -1193,10 +1390,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('shipments')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'shipments'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Truck className="w-3.5 h-3.5" />
@@ -1205,10 +1402,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('interventions')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'interventions'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5" />
@@ -1221,10 +1418,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('rfqs')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'rfqs'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <ClipboardList className="w-3.5 h-3.5" />
@@ -1233,10 +1430,10 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('purchase_orders')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'purchase_orders'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <PackagePlus className="w-3.5 h-3.5" />
@@ -1246,15 +1443,8 @@ export function CommerceView({ permissions, enabledModules, focusHint, onNotify 
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Export PDF</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
           {tab === 'opportunities' && canSalesWrite && (
             <button
               type="button"
