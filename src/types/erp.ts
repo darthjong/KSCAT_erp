@@ -48,6 +48,7 @@ export interface UserProfile {
   jobTitle?: string;
   department?: string;
   timezone?: string;
+  colorMode?: 'light' | 'dark' | '';
   roleId: number;
   roleSlug: string;
   roleName: string;

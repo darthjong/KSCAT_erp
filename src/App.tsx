@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { AuthPortal } from './components/AuthPortal';
 import { GlobalSearchBar } from './components/GlobalSearchBar';
-import { apiRequest, can, setAuthToken, setUnauthorizedHandler } from './lib/api';
+import { apiRequest, can, getAuthToken, setAuthToken, setUnauthorizedHandler } from './lib/api';
 
 const AdminSecurityView = lazy(() =>
   import('./components/AdminSecurityView').then((m) => ({ default: m.AdminSecurityView }))
@@ -229,10 +229,26 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('guest-form') || params.get('crm-form') || params.get('card')) return false;
+    return Boolean(getAuthToken());
+  });
   const [permissions, setPermissions] = useState<PermissionMap>({});
   const [enabledModules, setEnabledModules] = useState<EnabledModulesMap>({});
   const [systemSettings, setSystemSettings] = useState<SystemSettings | null>(null);
-  const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [activeModule, setActiveModuleState] = useState<ModuleKey>(() => {
+    try {
+      const saved = window.localStorage.getItem('kscat_active_module') as ModuleKey | null;
+      if (saved && NAV_ITEMS.some((item) => item.key === saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'dashboard';
+  });
   const [profileInitialTab, setProfileInitialTab] = useState<'account' | 'card'>('account');
   const [searchFocus, setSearchFocus] = useState<SearchFocusHint | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -248,8 +264,18 @@ export default function App() {
   });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  const setActiveModule = useCallback((next: ModuleKey) => {
+    setActiveModuleState(next);
+    try {
+      window.localStorage.setItem('kscat_active_module', next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      setAuthToken(null);
       setUser(null);
       setPermissions({});
       setEnabledModules({});
@@ -262,33 +288,65 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  const saveColorModeLocally = useCallback((mode: 'dark' | 'light') => {
+    try {
+      window.localStorage.setItem('kscat_color_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const toggleDarkMode = useCallback(() => {
     setDarkMode((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem('kscat_color_mode', next ? 'dark' : 'light');
-      } catch {
-        // ignore storage errors
+      const mode: 'dark' | 'light' = next ? 'dark' : 'light';
+      saveColorModeLocally(mode);
+      if (getAuthToken()) {
+        apiRequest('/api/auth/preferences', {
+          method: 'PUT',
+          body: { colorMode: mode },
+          skipAuthCheck: true,
+        }).catch(() => {
+          // local storage already preserves the preference
+        });
       }
       return next;
     });
-  }, []);
+  }, [saveColorModeLocally]);
 
-  function applySystemSettings(settings?: SystemSettings | null) {
+  function applySystemSettings(
+    settings?: SystemSettings | null,
+    userColorMode?: 'light' | 'dark' | ''
+  ) {
     if (!settings) return;
     setSystemSettings(settings);
     setPdfCompanyContext(settings);
+
     let savedMode: string | null = null;
     try {
       savedMode = window.localStorage.getItem('kscat_color_mode');
     } catch {
       savedMode = null;
     }
-    const hasSavedMode = savedMode === 'dark' || savedMode === 'light';
-    const appliedTheme = applyErpThemeToDocument(settings, { applyColorMode: !hasSavedMode });
-    if (!hasSavedMode && appliedTheme.darkMode !== undefined) {
+
+    const explicitUserMode =
+      userColorMode === 'dark' || userColorMode === 'light'
+        ? userColorMode
+        : savedMode === 'dark' || savedMode === 'light'
+          ? savedMode
+          : null;
+
+    const appliedTheme = applyErpThemeToDocument(settings, {
+      applyColorMode: !explicitUserMode,
+    });
+
+    if (explicitUserMode) {
+      setDarkMode(explicitUserMode === 'dark');
+      saveColorModeLocally(explicitUserMode);
+    } else if (appliedTheme.darkMode !== undefined) {
       setDarkMode(appliedTheme.darkMode);
     }
+
     if (settings.default_currency) {
       setDefaultCurrency(settings.default_currency);
     }
@@ -296,6 +354,55 @@ export default function App() {
       document.title = `${settings.app_name} — ${settings.company_name || 'Enterprise Resource Planning'}`;
     }
   }
+
+  // Restore active session on page refresh so users never get logged out
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('guest-form') || params.get('crm-form') || params.get('card')) {
+      setAuthChecking(false);
+      return;
+    }
+    const token = getAuthToken();
+    if (!token) {
+      setAuthChecking(false);
+      return;
+    }
+
+    let active = true;
+    apiRequest<{
+      user: UserProfile;
+      permissions: PermissionMap;
+      enabledModules?: EnabledModulesMap;
+      systemSettings?: SystemSettings;
+    }>('/api/auth/me', { skipAuthCheck: true })
+      .then((me) => {
+        if (!active) return;
+        setUser(me.user);
+        setPermissions(me.permissions);
+        if (me.enabledModules) {
+          setEnabledModules(me.enabledModules);
+        }
+        if (me.systemSettings) {
+          applySystemSettings(me.systemSettings, me.user.colorMode);
+        } else if (me.user.colorMode === 'dark' || me.user.colorMode === 'light') {
+          setDarkMode(me.user.colorMode === 'dark');
+          saveColorModeLocally(me.user.colorMode);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthToken(null);
+        setUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [saveColorModeLocally]);
 
   const notify = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -318,7 +425,10 @@ export default function App() {
         setEnabledModules(me.enabledModules);
       }
       if (me.systemSettings) {
-        applySystemSettings(me.systemSettings);
+        applySystemSettings(me.systemSettings, me.user.colorMode);
+      } else if (me.user.colorMode === 'dark' || me.user.colorMode === 'light') {
+        setDarkMode(me.user.colorMode === 'dark');
+        saveColorModeLocally(me.user.colorMode);
       }
     } catch {
       // handled by unauthorized handler
@@ -377,6 +487,17 @@ export default function App() {
     );
   }
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-zinc-300 dark:border-zinc-700 border-t-amber-600 dark:border-t-amber-400 animate-spin" />
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">Restoring your workspace session...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <AuthPortal
@@ -385,9 +506,23 @@ export default function App() {
           setPermissions(payload.permissions);
           const mods = payload.enabledModules ?? {};
           setEnabledModules(mods);
-          applySystemSettings(payload.systemSettings);
+          if (payload.systemSettings) {
+            applySystemSettings(payload.systemSettings, payload.user.colorMode);
+          } else if (payload.user.colorMode === 'dark' || payload.user.colorMode === 'light') {
+            setDarkMode(payload.user.colorMode === 'dark');
+            saveColorModeLocally(payload.user.colorMode);
+          }
+          let restoredModule: ModuleKey | null = null;
+          try {
+            const saved = window.localStorage.getItem('kscat_active_module') as ModuleKey | null;
+            if (saved && NAV_ITEMS.some((item) => item.key === saved && item.visible(payload.permissions, mods))) {
+              restoredModule = saved;
+            }
+          } catch {
+            restoredModule = null;
+          }
           const firstAllowed = NAV_ITEMS.find((item) => item.visible(payload.permissions, mods));
-          setActiveModule(firstAllowed?.key ?? 'profile');
+          setActiveModule(restoredModule ?? firstAllowed?.key ?? 'profile');
         }}
       />
     );

@@ -63,6 +63,7 @@ export const SCHEMA_SQL = `
     failed_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
     last_login_at TEXT,
+    color_mode TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -3630,6 +3631,7 @@ export async function initDatabase(db: DbClient): Promise<void> {
   await ensureColumn(db, 'users', 'job_title', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'users', 'department', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'users', 'timezone', "TEXT NOT NULL DEFAULT 'Asia/Manila'");
+  await ensureColumn(db, 'users', 'color_mode', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'third_parties', 'social_json', "TEXT NOT NULL DEFAULT '{}'");
   await ensureColumn(db, 'products', 'barcode', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'proposals', 'signed_by', "TEXT NOT NULL DEFAULT ''");

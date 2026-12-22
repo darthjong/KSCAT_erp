@@ -1,14 +1,41 @@
 import type { PermissionAction, PermissionMap, PermissionModule } from '../types/erp';
 
-// Session Bearer token held strictly in JS memory (never localStorage or sessionStorage)
-let inMemoryToken: string | null = null;
+const AUTH_TOKEN_KEY = 'kscat_auth_token';
+
+function readStoredToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let inMemoryToken: string | null = readStoredToken();
 let onUnauthorizedCallback: (() => void) | null = null;
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
+  writeStoredToken(token);
 }
 
 export function getAuthToken(): string | null {
+  if (!inMemoryToken) {
+    inMemoryToken = readStoredToken();
+  }
   return inMemoryToken;
 }
 

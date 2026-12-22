@@ -51,6 +51,7 @@ interface AuthUserRow {
   job_title: string;
   department: string;
   timezone: string;
+  color_mode?: string;
 }
 
 interface SecurityPolicyRow {
@@ -125,6 +126,7 @@ function sanitizeUser(u: AuthUserRow) {
     jobTitle: u.job_title ?? '',
     department: u.department ?? '',
     timezone: u.timezone ?? 'Asia/Manila',
+    colorMode: u.color_mode === 'dark' || u.color_mode === 'light' ? u.color_mode : '',
     roleId: u.role_id,
     roleSlug: u.role_slug,
     roleName: u.role_name,
@@ -904,6 +906,27 @@ export function createApiRouter(db: DbClient, env: AppEnv): WebRouter {
         isCurrent: s.id === req.authSessionId,
       })),
     });
+  });
+
+  router.put('/auth/preferences', authenticate, async (req: AuthenticatedRequest, res) => {
+    const user = req.authUser!;
+    const rawMode = String(req.body?.colorMode ?? '').trim().toLowerCase();
+    if (rawMode !== 'light' && rawMode !== 'dark') {
+      res.status(400).json({ error: 'colorMode must be "light" or "dark".' });
+      return;
+    }
+    try {
+      const cols = (await db.prepare('PRAGMA table_info(users)').all()) as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === 'color_mode')) {
+        await db.exec("ALTER TABLE users ADD COLUMN color_mode TEXT NOT NULL DEFAULT ''");
+      }
+      await db.prepare('UPDATE users SET color_mode = ? WHERE id = ?').run(rawMode, user.id);
+      res.json({ ok: true, colorMode: rawMode });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to save theme preference.',
+      });
+    }
   });
 
   router.put('/auth/profile', authenticate, async (req: AuthenticatedRequest, res) => {

@@ -25,6 +25,7 @@ PRAGMA foreign_keys = ON;
     failed_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
     last_login_at TEXT,
+    color_mode TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE TABLE IF NOT EXISTS sessions (
