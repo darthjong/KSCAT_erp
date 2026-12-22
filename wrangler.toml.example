@@ -1,0 +1,18 @@
+# Cloudflare Pages + D1 configuration example for KSCAT-ERP
+# Rename to wrangler.toml and replace database_id with the output of:
+#   npx wrangler d1 create kscat-erp-db
+
+name = "kscat-erp"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kscat-erp-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+# Optional: set BOOTSTRAP_PASSCODE and GEMINI_API_KEY as encrypted secrets in Cloudflare Pages
+#   npx wrangler pages secret put BOOTSTRAP_PASSCODE
+#   npx wrangler pages secret put GEMINI_API_KEY
