@@ -228,6 +228,7 @@ export default function App() {
   const [enabledModules, setEnabledModules] = useState<EnabledModulesMap>({});
   const [systemSettings, setSystemSettings] = useState<SystemSettings | null>(null);
   const [activeModule, setActiveModule] = useState<ModuleKey>('dashboard');
+  const [profileInitialTab, setProfileInitialTab] = useState<'account' | 'card'>('account');
   const [searchFocus, setSearchFocus] = useState<SearchFocusHint | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -551,6 +552,11 @@ export default function App() {
                 onNavigate={(k) =>
                   setActiveModule((k === 'admin' ? 'settings' : k) as ModuleKey)
                 }
+                onOpenDigitalCard={() => {
+                  setProfileInitialTab('card');
+                  setActiveModule('profile');
+                }}
+                onNotify={notify}
               />
             )}
             {currentNav?.key === 'crm' && (
@@ -621,6 +627,7 @@ export default function App() {
             {currentNav?.key === 'profile' && (
               <UserProfileView
                 currentUser={user}
+                initialTab={profileInitialTab}
                 onUserUpdated={refreshCurrentUser}
                 onNotify={notify}
               />

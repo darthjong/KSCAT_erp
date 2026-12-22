@@ -73,3 +73,83 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Digital Business Card Banner Animations (compositor-only, respects reduced motion) */
+@keyframes kscat-aurora {
+  0% { transform: translateX(-18%) translateY(6%) skewX(-12deg) scaleY(1); opacity: 0.55; }
+  50% { transform: translateX(16%) translateY(-8%) skewX(10deg) scaleY(1.18); opacity: 0.85; }
+  100% { transform: translateX(-18%) translateY(6%) skewX(-12deg) scaleY(1); opacity: 0.55; }
+}
+@keyframes kscat-pan {
+  0% { transform: scale(1.04) translate(0%, 0%); }
+  50% { transform: scale(1.14) translate(-2.5%, -2%); }
+  100% { transform: scale(1.04) translate(0%, 0%); }
+}
+@keyframes kscat-silk {
+  0% { transform: translateX(-35%) rotate(-8deg); opacity: 0.25; }
+  50% { transform: translateX(35%) rotate(8deg); opacity: 0.6; }
+  100% { transform: translateX(-35%) rotate(-8deg); opacity: 0.25; }
+}
+@keyframes kscat-rain {
+  0% { transform: translateY(-20%) translateX(8%); opacity: 0; }
+  20% { opacity: 0.65; }
+  80% { opacity: 0.65; }
+  100% { transform: translateY(120%) translateX(-12%); opacity: 0; }
+}
+@keyframes kscat-snow {
+  0% { transform: translateY(-10%) translateX(0%); opacity: 0; }
+  15% { opacity: 0.9; }
+  85% { opacity: 0.85; }
+  100% { transform: translateY(115%) translateX(18px); opacity: 0; }
+}
+@keyframes kscat-smoke {
+  0% { transform: translateX(-20%) scale(1); opacity: 0.28; }
+  50% { transform: translateX(22%) scale(1.18); opacity: 0.48; }
+  100% { transform: translateX(-20%) scale(1); opacity: 0.28; }
+}
+@keyframes kscat-firework {
+  0% { transform: scale(0.15); opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes kscat-confetti {
+  0% { transform: translateY(-15%) rotate(0deg); opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { transform: translateY(130%) rotate(280deg); opacity: 0; }
+}
+@keyframes kscat-slice {
+  0%, 100% { transform: translateY(0%); opacity: 0.14; }
+  50% { transform: translateY(-10%); opacity: 0.34; }
+}
+@keyframes kscat-glow {
+  0% { transform: translate(-30%, -15%); opacity: 0.35; }
+  50% { transform: translate(30%, 20%); opacity: 0.65; }
+  100% { transform: translate(-30%, -15%); opacity: 0.35; }
+}
+
+.kscat-anim-aurora { animation: kscat-aurora 9s ease-in-out infinite; }
+.kscat-anim-pan { animation: kscat-pan 14s ease-in-out infinite; }
+.kscat-anim-silk { animation: kscat-silk 8s ease-in-out infinite; }
+.kscat-anim-rain { animation: kscat-rain 1.4s linear infinite; }
+.kscat-anim-snow { animation: kscat-snow 6s linear infinite; }
+.kscat-anim-smoke { animation: kscat-smoke 11s ease-in-out infinite; }
+.kscat-anim-firework { animation: kscat-firework 2.8s ease-out infinite; }
+.kscat-anim-confetti { animation: kscat-confetti 4.2s linear infinite; }
+.kscat-anim-slice { animation: kscat-slice 4.5s ease-in-out infinite; }
+.kscat-anim-glow { animation: kscat-glow 7s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kscat-anim-aurora,
+  .kscat-anim-pan,
+  .kscat-anim-silk,
+  .kscat-anim-rain,
+  .kscat-anim-snow,
+  .kscat-anim-smoke,
+  .kscat-anim-firework,
+  .kscat-anim-confetti,
+  .kscat-anim-slice,
+  .kscat-anim-glow {
+    animation: none !important;
+  }
+}
+

@@ -99,11 +99,17 @@ export interface DigitalBusinessCard {
   companyLogoUrl: string;
   email: string;
   phone: string;
+  viber: string;
   whatsapp: string;
   website: string;
   location: string;
   address: string;
   bookingUrl: string;
+  bannerPosX: number;
+  bannerPosY: number;
+  bannerAnimation: string;
+  themePreset: string;
+  shortCode: string;
   links: DigitalCardLink[];
   viewCount: number;
   vcfDownloads: number;

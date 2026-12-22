@@ -24,12 +24,22 @@ const DigitalBusinessCardTab = lazy(() =>
 
 interface UserProfileViewProps {
   currentUser: UserProfile;
+  initialTab?: 'account' | 'card';
   onUserUpdated: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-export function UserProfileView({ currentUser, onUserUpdated, onNotify }: UserProfileViewProps) {
-  const [activeTab, setActiveTab] = useState<'account' | 'card'>('account');
+export function UserProfileView({
+  currentUser,
+  initialTab = 'account',
+  onUserUpdated,
+  onNotify,
+}: UserProfileViewProps) {
+  const [activeTab, setActiveTab] = useState<'account' | 'card'>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [fullName, setFullName] = useState(currentUser.fullName);
   const [username, setUsername] = useState(currentUser.username);
   const [email, setEmail] = useState(currentUser.email);

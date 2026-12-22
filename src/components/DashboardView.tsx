@@ -19,9 +19,12 @@ import type { DashboardPayload } from '../types/erp';
 import { ModuleHeader } from './FeatureGuide';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
 import { StatusText } from './StatusText';
+import { DashboardBusinessCardWidget } from './profile/DashboardBusinessCardWidget';
 
 interface DashboardViewProps {
   onNavigate: (moduleKey: string) => void;
+  onOpenDigitalCard?: () => void;
+  onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 type TrendChartMode = 'revenue' | 'cashflow';
@@ -184,7 +187,7 @@ function GuestEventTooltip({ active, payload }: GuestTooltipProps) {
   );
 }
 
-export function DashboardView({ onNavigate }: DashboardViewProps) {
+export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: DashboardViewProps) {
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -336,6 +339,12 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
         </div>
       </div>
+
+      {/* My Digital Business Card Quick Share Widget */}
+      <DashboardBusinessCardWidget
+        onCustomize={onOpenDigitalCard}
+        onNotify={onNotify}
+      />
 
       {/* Summary Analytics Strip: Active Projects, Pending Guest Registrations & Revenue Trend */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

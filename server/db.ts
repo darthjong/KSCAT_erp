@@ -1311,11 +1311,17 @@ export const SCHEMA_SQL = `
     company_logo_url TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     phone TEXT NOT NULL DEFAULT '',
+    viber TEXT NOT NULL DEFAULT '',
     whatsapp TEXT NOT NULL DEFAULT '',
     website TEXT NOT NULL DEFAULT '',
     location TEXT NOT NULL DEFAULT '',
     address TEXT NOT NULL DEFAULT '',
     booking_url TEXT NOT NULL DEFAULT '',
+    banner_pos_x INTEGER NOT NULL DEFAULT 50,
+    banner_pos_y INTEGER NOT NULL DEFAULT 25,
+    banner_animation TEXT NOT NULL DEFAULT 'aurora_ribbon',
+    theme_preset TEXT NOT NULL DEFAULT 'summer_coast',
+    short_code TEXT NOT NULL DEFAULT '',
     links_json TEXT NOT NULL DEFAULT '[]',
     view_count INTEGER NOT NULL DEFAULT 0,
     vcf_downloads INTEGER NOT NULL DEFAULT 0,
@@ -3743,6 +3749,13 @@ export async function initDatabase(db: DbClient): Promise<void> {
   } catch {
     // Ignore if sqlite_master is unavailable in specific driver environments
   }
+
+  await ensureColumn(db, 'digital_business_cards', 'viber', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'digital_business_cards', 'banner_pos_x', 'INTEGER NOT NULL DEFAULT 50');
+  await ensureColumn(db, 'digital_business_cards', 'banner_pos_y', 'INTEGER NOT NULL DEFAULT 25');
+  await ensureColumn(db, 'digital_business_cards', 'banner_animation', "TEXT NOT NULL DEFAULT 'aurora_ribbon'");
+  await ensureColumn(db, 'digital_business_cards', 'theme_preset', "TEXT NOT NULL DEFAULT 'summer_coast'");
+  await ensureColumn(db, 'digital_business_cards', 'short_code', "TEXT NOT NULL DEFAULT ''");
 
   await ensureDefaults(db);
 

@@ -15226,16 +15226,27 @@ END:VEVENT`
       companyLogoUrl: String(row.company_logo_url || ''),
       email: String(row.email || ''),
       phone: String(row.phone || ''),
+      viber: String(row.viber || ''),
       whatsapp: String(row.whatsapp || ''),
       website: String(row.website || ''),
       location: String(row.location || ''),
       address: String(row.address || ''),
       bookingUrl: String(row.booking_url || ''),
+      bannerPosX: Number.isFinite(Number(row.banner_pos_x)) ? Number(row.banner_pos_x) : 50,
+      bannerPosY: Number.isFinite(Number(row.banner_pos_y)) ? Number(row.banner_pos_y) : 25,
+      bannerAnimation: String(row.banner_animation || 'aurora_ribbon'),
+      themePreset: String(row.theme_preset || 'summer_coast'),
+      shortCode: String(row.short_code || ''),
       links,
       viewCount: Number(row.view_count || 0),
       vcfDownloads: Number(row.vcf_downloads || 0),
       updatedAt: String(row.updated_at || ''),
     };
+  };
+
+  const makeShortCode = (seed: string): string => {
+    const hash = crypto.createHash('sha256').update(seed).digest('hex');
+    return hash.slice(0, 6);
   };
 
   const mapLeadRow = (row: Record<string, unknown>) => ({
@@ -15277,8 +15288,8 @@ END:VEVENT`
           slug: uniqueSlug,
           isPublished: true,
           template: 'wave',
-          accentColor: safeColorHex(sysRow?.theme_accent, '#c2410c'),
-          secondaryColor: '#18181b',
+          accentColor: safeColorHex(sysRow?.theme_accent, '#0369a1'),
+          secondaryColor: '#0f172a',
           displayName: baseName,
           pronouns: '',
           jobTitle: String(userRow?.job_title || ''),
@@ -15291,11 +15302,17 @@ END:VEVENT`
           companyLogoUrl: '/assets/aistudio/kscat_logo_5a3936b7.png',
           email: String(userRow?.email || req.authUser!.email || ''),
           phone: String(userRow?.phone || ''),
-          whatsapp: '',
+          viber: String(userRow?.phone || ''),
+          whatsapp: String(userRow?.phone || ''),
           website: '',
           location: 'Metro Manila, Philippines',
           address: String(sysRow?.company_address || ''),
           bookingUrl: '',
+          bannerPosX: 50,
+          bannerPosY: 25,
+          bannerAnimation: 'aurora_ribbon',
+          themePreset: 'corporate_blue',
+          shortCode: makeShortCode(uniqueSlug),
           links: [],
           viewCount: 0,
           vcfDownloads: 0,
@@ -15343,12 +15360,17 @@ END:VEVENT`
     const template = ['wave', 'editorial', 'minimal', 'banner'].includes(templateRaw) ? templateRaw : 'wave';
     const linksJson = JSON.stringify(parseLinksArray(body.links));
     const isPublished = body.isPublished === false ? 0 : 1;
-    const accentColor = safeColorHex(body.accentColor, '#c2410c');
-    const secondaryColor = safeColorHex(body.secondaryColor, '#18181b');
+    const accentColor = safeColorHex(body.accentColor, '#0369a1');
+    const secondaryColor = safeColorHex(body.secondaryColor, '#0f172a');
     const websiteRaw = String(body.website || '').trim();
     const website = websiteRaw && /^https?:\/\//i.test(websiteRaw) ? websiteRaw.slice(0, 300) : websiteRaw ? `https://${websiteRaw}`.slice(0, 300) : '';
     const bookingRaw = String(body.bookingUrl || '').trim();
     const bookingUrl = bookingRaw && /^https?:\/\//i.test(bookingRaw) ? bookingRaw.slice(0, 300) : bookingRaw ? `https://${bookingRaw}`.slice(0, 300) : '';
+    const bannerPosX = Math.max(0, Math.min(100, Math.round(Number(body.bannerPosX ?? 50) || 50)));
+    const bannerPosY = Math.max(0, Math.min(100, Math.round(Number(body.bannerPosY ?? 25) || 25)));
+    const bannerAnimation = String(body.bannerAnimation || 'aurora_ribbon').trim().slice(0, 40);
+    const themePreset = String(body.themePreset || 'corporate_blue').trim().slice(0, 40);
+    const shortCode = slugifyCard(String(body.shortCode || makeShortCode(`${userId}-${rawSlug}`))).slice(0, 12);
 
     const existing = (await db
       .prepare('SELECT id FROM digital_business_cards WHERE user_id = ?')
@@ -15361,8 +15383,9 @@ END:VEVENT`
             slug = ?, is_published = ?, template = ?, accent_color = ?, secondary_color = ?,
             display_name = ?, pronouns = ?, job_title = ?, department = ?, company_name = ?,
             headline = ?, bio = ?, avatar_url = ?, cover_url = ?, company_logo_url = ?,
-            email = ?, phone = ?, whatsapp = ?, website = ?, location = ?, address = ?,
-            booking_url = ?, links_json = ?, updated_at = datetime('now')
+            email = ?, phone = ?, viber = ?, whatsapp = ?, website = ?, location = ?, address = ?,
+            booking_url = ?, banner_pos_x = ?, banner_pos_y = ?, banner_animation = ?,
+            theme_preset = ?, short_code = ?, links_json = ?, updated_at = datetime('now')
            WHERE user_id = ?`
         )
         .run(
@@ -15383,11 +15406,17 @@ END:VEVENT`
           safeCardUrl(body.companyLogoUrl),
           String(body.email || '').trim().slice(0, 160),
           String(body.phone || '').trim().slice(0, 60),
+          String(body.viber || '').trim().slice(0, 60),
           String(body.whatsapp || '').trim().slice(0, 60),
           website,
           String(body.location || '').trim().slice(0, 120),
           String(body.address || '').trim().slice(0, 240),
           bookingUrl,
+          bannerPosX,
+          bannerPosY,
+          bannerAnimation,
+          themePreset,
+          shortCode,
           linksJson,
           userId
         );
@@ -15398,8 +15427,9 @@ END:VEVENT`
             user_id, slug, is_published, template, accent_color, secondary_color,
             display_name, pronouns, job_title, department, company_name,
             headline, bio, avatar_url, cover_url, company_logo_url,
-            email, phone, whatsapp, website, location, address, booking_url, links_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            email, phone, viber, whatsapp, website, location, address, booking_url,
+            banner_pos_x, banner_pos_y, banner_animation, theme_preset, short_code, links_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           userId,
@@ -15420,11 +15450,17 @@ END:VEVENT`
           safeCardUrl(body.companyLogoUrl),
           String(body.email || '').trim().slice(0, 160),
           String(body.phone || '').trim().slice(0, 60),
+          String(body.viber || '').trim().slice(0, 60),
           String(body.whatsapp || '').trim().slice(0, 60),
           website,
           String(body.location || '').trim().slice(0, 120),
           String(body.address || '').trim().slice(0, 240),
           bookingUrl,
+          bannerPosX,
+          bannerPosY,
+          bannerAnimation,
+          themePreset,
+          shortCode,
           linksJson
         );
     }
@@ -15458,8 +15494,8 @@ END:VEVENT`
   router.get('/public/card/:slug', async (req, res) => {
     const slug = slugifyCard(String(req.params.slug || ''));
     const row = (await db
-      .prepare('SELECT * FROM digital_business_cards WHERE slug = ? AND is_published = 1')
-      .get(slug)) as Record<string, unknown> | undefined;
+      .prepare('SELECT * FROM digital_business_cards WHERE (slug = ? OR short_code = ?) AND is_published = 1')
+      .get(slug, slug)) as Record<string, unknown> | undefined;
     if (!row) {
       res.status(404).json({ error: 'This digital business card could not be found or is unpublished.' });
       return;
