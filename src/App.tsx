@@ -72,6 +72,9 @@ const GuestFormKioskPage = lazy(() =>
 const CrmEmbedFormPage = lazy(() =>
   import('./components/crm/CrmEmbedFormPage').then((m) => ({ default: m.CrmEmbedFormPage }))
 );
+const PublicBusinessCardPage = lazy(() =>
+  import('./components/profile/PublicBusinessCardPage').then((m) => ({ default: m.PublicBusinessCardPage }))
+);
 import { setDefaultCurrency } from './lib/format';
 import { setPdfCompanyContext } from './lib/pdfExport';
 import { applyErpThemeToDocument } from './lib/theme';
@@ -325,6 +328,17 @@ export default function App() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-transparent flex items-center justify-center p-4 text-xs text-zinc-500">Loading inquiry form...</div>}>
         <CrmEmbedFormPage slug={crmFormSlug} />
+      </Suspense>
+    );
+  }
+
+  const businessCardSlug =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('card')?.trim() : null;
+
+  if (businessCardSlug) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-zinc-100 dark:bg-zinc-950 flex items-center justify-center text-sm text-zinc-500">Loading digital business card...</div>}>
+        <PublicBusinessCardPage slug={businessCardSlug} />
       </Suspense>
     );
   }

@@ -59,6 +59,70 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type DigitalCardTemplate = 'wave' | 'editorial' | 'minimal' | 'banner';
+
+export interface DigitalCardLink {
+  id: string;
+  platform:
+    | 'linkedin'
+    | 'twitter'
+    | 'facebook'
+    | 'instagram'
+    | 'github'
+    | 'youtube'
+    | 'telegram'
+    | 'viber'
+    | 'website'
+    | 'calendar'
+    | 'custom';
+  label: string;
+  url: string;
+}
+
+export interface DigitalBusinessCard {
+  id?: number;
+  userId?: number;
+  slug: string;
+  isPublished: boolean;
+  template: DigitalCardTemplate;
+  accentColor: string;
+  secondaryColor: string;
+  displayName: string;
+  pronouns: string;
+  jobTitle: string;
+  department: string;
+  companyName: string;
+  headline: string;
+  bio: string;
+  avatarUrl: string;
+  coverUrl: string;
+  companyLogoUrl: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  website: string;
+  location: string;
+  address: string;
+  bookingUrl: string;
+  links: DigitalCardLink[];
+  viewCount: number;
+  vcfDownloads: number;
+  updatedAt?: string;
+}
+
+export interface DigitalCardLead {
+  id: number;
+  cardId: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  company: string;
+  jobTitle: string;
+  notes: string;
+  source: string;
+  createdAt: string;
+}
+
 export interface SystemSettings {
   id: number;
   app_name: string;

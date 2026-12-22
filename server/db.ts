@@ -1290,6 +1290,51 @@ export const SCHEMA_SQL = `
     theme_mode TEXT NOT NULL DEFAULT 'light',
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS digital_business_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    slug TEXT NOT NULL UNIQUE,
+    is_published INTEGER NOT NULL DEFAULT 1,
+    template TEXT NOT NULL DEFAULT 'wave' CHECK (template IN ('wave', 'editorial', 'minimal', 'banner')),
+    accent_color TEXT NOT NULL DEFAULT '#c2410c',
+    secondary_color TEXT NOT NULL DEFAULT '#18181b',
+    display_name TEXT NOT NULL DEFAULT '',
+    pronouns TEXT NOT NULL DEFAULT '',
+    job_title TEXT NOT NULL DEFAULT '',
+    department TEXT NOT NULL DEFAULT '',
+    company_name TEXT NOT NULL DEFAULT '',
+    headline TEXT NOT NULL DEFAULT '',
+    bio TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    cover_url TEXT NOT NULL DEFAULT '',
+    company_logo_url TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    whatsapp TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    booking_url TEXT NOT NULL DEFAULT '',
+    links_json TEXT NOT NULL DEFAULT '[]',
+    view_count INTEGER NOT NULL DEFAULT 0,
+    vcf_downloads INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS digital_card_leads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id INTEGER NOT NULL REFERENCES digital_business_cards(id) ON DELETE CASCADE,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    company TEXT NOT NULL DEFAULT '',
+    job_title TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'card_exchange',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `;
 
 async function ensureColumn(db: DbClient, table: string, column: string, definition: string): Promise<void> {

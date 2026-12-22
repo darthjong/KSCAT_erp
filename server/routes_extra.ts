@@ -15138,6 +15138,380 @@ END:VEVENT`
   });
 
   // ========================
+  // DIGITAL BUSINESS CARDS (HiHello-style) & CONTACT EXCHANGE
+  // ========================
+  const slugifyCard = (raw: string): string =>
+    String(raw || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+
+  const safeColorHex = (raw: unknown, fallback: string): string => {
+    const str = String(raw || '').trim();
+    return /^#[0-9a-fA-F]{6}$/.test(str) ? str.toLowerCase() : fallback;
+  };
+
+  const safeCardUrl = (raw: unknown): string => {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    if (str.startsWith('data:image/')) {
+      return str.length <= 450_000 ? str : '';
+    }
+    if (str.startsWith('/') || /^https?:\/\//i.test(str)) {
+      return str.slice(0, 500);
+    }
+    return '';
+  };
+
+  const parseLinksArray = (raw: unknown): Array<{ id: string; platform: string; label: string; url: string }> => {
+    const arr = Array.isArray(raw) ? raw : [];
+    const allowedPlatforms = new Set([
+      'linkedin',
+      'twitter',
+      'facebook',
+      'instagram',
+      'github',
+      'youtube',
+      'telegram',
+      'viber',
+      'website',
+      'calendar',
+      'custom',
+    ]);
+    return arr
+      .slice(0, 12)
+      .map((item, idx) => {
+        const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const platformRaw = String(rec.platform || 'custom').toLowerCase();
+        const url = String(rec.url || '').trim().slice(0, 400);
+        const safeUrl =
+          url && (/^https?:\/\//i.test(url) || /^mailto:/i.test(url) || /^tel:/i.test(url)) ? url : '';
+        return {
+          id: String(rec.id || `link-${idx + 1}`).slice(0, 40),
+          platform: allowedPlatforms.has(platformRaw) ? platformRaw : 'custom',
+          label: String(rec.label || 'Link').trim().slice(0, 60),
+          url: safeUrl,
+        };
+      })
+      .filter((l) => Boolean(l.url));
+  };
+
+  const mapCardRow = (row: Record<string, unknown>) => {
+    let links: Array<{ id: string; platform: string; label: string; url: string }> = [];
+    try {
+      const parsed = JSON.parse(String(row.links_json || '[]'));
+      if (Array.isArray(parsed)) links = parsed;
+    } catch {
+      links = [];
+    }
+    return {
+      id: Number(row.id),
+      userId: Number(row.user_id),
+      slug: String(row.slug || ''),
+      isPublished: Boolean(row.is_published),
+      template: String(row.template || 'wave'),
+      accentColor: String(row.accent_color || '#c2410c'),
+      secondaryColor: String(row.secondary_color || '#18181b'),
+      displayName: String(row.display_name || ''),
+      pronouns: String(row.pronouns || ''),
+      jobTitle: String(row.job_title || ''),
+      department: String(row.department || ''),
+      companyName: String(row.company_name || ''),
+      headline: String(row.headline || ''),
+      bio: String(row.bio || ''),
+      avatarUrl: String(row.avatar_url || ''),
+      coverUrl: String(row.cover_url || ''),
+      companyLogoUrl: String(row.company_logo_url || ''),
+      email: String(row.email || ''),
+      phone: String(row.phone || ''),
+      whatsapp: String(row.whatsapp || ''),
+      website: String(row.website || ''),
+      location: String(row.location || ''),
+      address: String(row.address || ''),
+      bookingUrl: String(row.booking_url || ''),
+      links,
+      viewCount: Number(row.view_count || 0),
+      vcfDownloads: Number(row.vcf_downloads || 0),
+      updatedAt: String(row.updated_at || ''),
+    };
+  };
+
+  const mapLeadRow = (row: Record<string, unknown>) => ({
+    id: Number(row.id),
+    cardId: Number(row.card_id),
+    fullName: String(row.full_name || ''),
+    email: String(row.email || ''),
+    phone: String(row.phone || ''),
+    company: String(row.company || ''),
+    jobTitle: String(row.job_title || ''),
+    notes: String(row.notes || ''),
+    source: String(row.source || 'card_exchange'),
+    createdAt: String(row.created_at || ''),
+  });
+
+  router.get('/profile/business-card', authenticate, async (req: AuthenticatedReq, res) => {
+    const userId = req.authUser!.id;
+    let row = (await db
+      .prepare('SELECT * FROM digital_business_cards WHERE user_id = ?')
+      .get(userId)) as Record<string, unknown> | undefined;
+
+    if (!row) {
+      const userRow = (await db
+        .prepare('SELECT full_name, username, email, phone, job_title, department FROM users WHERE id = ?')
+        .get(userId)) as Record<string, unknown> | undefined;
+      const sysRow = (await db
+        .prepare('SELECT company_name, company_address, company_phone, theme_accent FROM system_settings WHERE id = 1')
+        .get()) as Record<string, unknown> | undefined;
+
+      const baseName = String(userRow?.full_name || req.authUser!.full_name || 'Team Member');
+      const baseSlug = slugifyCard(String(userRow?.username || baseName)) || `user-${userId}`;
+      const existingSlug = await db
+        .prepare('SELECT id FROM digital_business_cards WHERE slug = ?')
+        .get(baseSlug);
+      const uniqueSlug = existingSlug ? `${baseSlug}-${userId}` : baseSlug;
+
+      return res.json({
+        card: {
+          slug: uniqueSlug,
+          isPublished: true,
+          template: 'wave',
+          accentColor: safeColorHex(sysRow?.theme_accent, '#c2410c'),
+          secondaryColor: '#18181b',
+          displayName: baseName,
+          pronouns: '',
+          jobTitle: String(userRow?.job_title || ''),
+          department: String(userRow?.department || ''),
+          companyName: String(sysRow?.company_name || 'KS Cross Asia Technologies Inc.'),
+          headline: '',
+          bio: '',
+          avatarUrl: '',
+          coverUrl: '',
+          companyLogoUrl: '/assets/aistudio/kscat_logo_5a3936b7.png',
+          email: String(userRow?.email || req.authUser!.email || ''),
+          phone: String(userRow?.phone || ''),
+          whatsapp: '',
+          website: '',
+          location: 'Metro Manila, Philippines',
+          address: String(sysRow?.company_address || ''),
+          bookingUrl: '',
+          links: [],
+          viewCount: 0,
+          vcfDownloads: 0,
+        },
+        leads: [],
+        isNew: true,
+      });
+    }
+
+    const leadRows = (await db
+      .prepare('SELECT * FROM digital_card_leads WHERE card_id = ? ORDER BY id DESC LIMIT 100')
+      .all(Number(row.id))) as Record<string, unknown>[];
+
+    res.json({
+      card: mapCardRow(row),
+      leads: leadRows.map(mapLeadRow),
+      isNew: false,
+    });
+  });
+
+  router.put('/profile/business-card', authenticate, async (req: AuthenticatedReq, res) => {
+    const userId = req.authUser!.id;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const displayName = String(body.displayName || '').trim().slice(0, 120);
+    if (!displayName) {
+      res.status(400).json({ error: 'Display name is required for your digital business card.' });
+      return;
+    }
+
+    const rawSlug = slugifyCard(String(body.slug || displayName));
+    if (!rawSlug || rawSlug.length < 2) {
+      res.status(400).json({ error: 'Please provide a valid card URL slug (letters, numbers, and hyphens).' });
+      return;
+    }
+
+    const taken = (await db
+      .prepare('SELECT id, user_id FROM digital_business_cards WHERE slug = ?')
+      .get(rawSlug)) as { id: number; user_id: number } | undefined;
+    if (taken && taken.user_id !== userId) {
+      res.status(409).json({ error: `The card URL "${rawSlug}" is already taken. Try another slug.` });
+      return;
+    }
+
+    const templateRaw = String(body.template || 'wave');
+    const template = ['wave', 'editorial', 'minimal', 'banner'].includes(templateRaw) ? templateRaw : 'wave';
+    const linksJson = JSON.stringify(parseLinksArray(body.links));
+    const isPublished = body.isPublished === false ? 0 : 1;
+    const accentColor = safeColorHex(body.accentColor, '#c2410c');
+    const secondaryColor = safeColorHex(body.secondaryColor, '#18181b');
+    const websiteRaw = String(body.website || '').trim();
+    const website = websiteRaw && /^https?:\/\//i.test(websiteRaw) ? websiteRaw.slice(0, 300) : websiteRaw ? `https://${websiteRaw}`.slice(0, 300) : '';
+    const bookingRaw = String(body.bookingUrl || '').trim();
+    const bookingUrl = bookingRaw && /^https?:\/\//i.test(bookingRaw) ? bookingRaw.slice(0, 300) : bookingRaw ? `https://${bookingRaw}`.slice(0, 300) : '';
+
+    const existing = (await db
+      .prepare('SELECT id FROM digital_business_cards WHERE user_id = ?')
+      .get(userId)) as { id: number } | undefined;
+
+    if (existing) {
+      await db
+        .prepare(
+          `UPDATE digital_business_cards SET
+            slug = ?, is_published = ?, template = ?, accent_color = ?, secondary_color = ?,
+            display_name = ?, pronouns = ?, job_title = ?, department = ?, company_name = ?,
+            headline = ?, bio = ?, avatar_url = ?, cover_url = ?, company_logo_url = ?,
+            email = ?, phone = ?, whatsapp = ?, website = ?, location = ?, address = ?,
+            booking_url = ?, links_json = ?, updated_at = datetime('now')
+           WHERE user_id = ?`
+        )
+        .run(
+          rawSlug,
+          isPublished,
+          template,
+          accentColor,
+          secondaryColor,
+          displayName,
+          String(body.pronouns || '').trim().slice(0, 40),
+          String(body.jobTitle || '').trim().slice(0, 120),
+          String(body.department || '').trim().slice(0, 100),
+          String(body.companyName || '').trim().slice(0, 140),
+          String(body.headline || '').trim().slice(0, 180),
+          String(body.bio || '').trim().slice(0, 800),
+          safeCardUrl(body.avatarUrl),
+          safeCardUrl(body.coverUrl),
+          safeCardUrl(body.companyLogoUrl),
+          String(body.email || '').trim().slice(0, 160),
+          String(body.phone || '').trim().slice(0, 60),
+          String(body.whatsapp || '').trim().slice(0, 60),
+          website,
+          String(body.location || '').trim().slice(0, 120),
+          String(body.address || '').trim().slice(0, 240),
+          bookingUrl,
+          linksJson,
+          userId
+        );
+    } else {
+      await db
+        .prepare(
+          `INSERT INTO digital_business_cards (
+            user_id, slug, is_published, template, accent_color, secondary_color,
+            display_name, pronouns, job_title, department, company_name,
+            headline, bio, avatar_url, cover_url, company_logo_url,
+            email, phone, whatsapp, website, location, address, booking_url, links_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          userId,
+          rawSlug,
+          isPublished,
+          template,
+          accentColor,
+          secondaryColor,
+          displayName,
+          String(body.pronouns || '').trim().slice(0, 40),
+          String(body.jobTitle || '').trim().slice(0, 120),
+          String(body.department || '').trim().slice(0, 100),
+          String(body.companyName || '').trim().slice(0, 140),
+          String(body.headline || '').trim().slice(0, 180),
+          String(body.bio || '').trim().slice(0, 800),
+          safeCardUrl(body.avatarUrl),
+          safeCardUrl(body.coverUrl),
+          safeCardUrl(body.companyLogoUrl),
+          String(body.email || '').trim().slice(0, 160),
+          String(body.phone || '').trim().slice(0, 60),
+          String(body.whatsapp || '').trim().slice(0, 60),
+          website,
+          String(body.location || '').trim().slice(0, 120),
+          String(body.address || '').trim().slice(0, 240),
+          bookingUrl,
+          linksJson
+        );
+    }
+
+    const updated = (await db
+      .prepare('SELECT * FROM digital_business_cards WHERE user_id = ?')
+      .get(userId)) as Record<string, unknown>;
+
+    res.json({ ok: true, card: mapCardRow(updated) });
+  });
+
+  router.delete('/profile/business-card/leads/:id', authenticate, async (req: AuthenticatedReq, res) => {
+    const leadId = Number(req.params.id);
+    if (!Number.isFinite(leadId)) {
+      res.status(400).json({ error: 'Invalid lead ID.' });
+      return;
+    }
+    const card = (await db
+      .prepare('SELECT id FROM digital_business_cards WHERE user_id = ?')
+      .get(req.authUser!.id)) as { id: number } | undefined;
+    if (!card) {
+      res.status(404).json({ error: 'Digital business card not found.' });
+      return;
+    }
+    await db
+      .prepare('DELETE FROM digital_card_leads WHERE id = ? AND card_id = ?')
+      .run(leadId, card.id);
+    res.json({ ok: true });
+  });
+
+  router.get('/public/card/:slug', async (req, res) => {
+    const slug = slugifyCard(String(req.params.slug || ''));
+    const row = (await db
+      .prepare('SELECT * FROM digital_business_cards WHERE slug = ? AND is_published = 1')
+      .get(slug)) as Record<string, unknown> | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'This digital business card could not be found or is unpublished.' });
+      return;
+    }
+    await db
+      .prepare('UPDATE digital_business_cards SET view_count = view_count + 1 WHERE id = ?')
+      .run(Number(row.id));
+    row.view_count = Number(row.view_count || 0) + 1;
+    res.json({ card: mapCardRow(row) });
+  });
+
+  router.post('/public/card/:slug/vcf-track', async (req, res) => {
+    const slug = slugifyCard(String(req.params.slug || ''));
+    await db
+      .prepare('UPDATE digital_business_cards SET vcf_downloads = vcf_downloads + 1 WHERE slug = ? AND is_published = 1')
+      .run(slug);
+    res.json({ ok: true });
+  });
+
+  router.post('/public/card/:slug/exchange', async (req, res) => {
+    const slug = slugifyCard(String(req.params.slug || ''));
+    const card = (await db
+      .prepare('SELECT id FROM digital_business_cards WHERE slug = ? AND is_published = 1')
+      .get(slug)) as { id: number } | undefined;
+    if (!card) {
+      res.status(404).json({ error: 'Digital business card not found.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const fullName = String(body.fullName || '').trim().slice(0, 120);
+    if (!fullName) {
+      res.status(400).json({ error: 'Please enter your name.' });
+      return;
+    }
+    const info = await db
+      .prepare(
+        `INSERT INTO digital_card_leads (card_id, full_name, email, phone, company, job_title, notes, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'card_exchange')`
+      )
+      .run(
+        card.id,
+        fullName,
+        String(body.email || '').trim().slice(0, 160),
+        String(body.phone || '').trim().slice(0, 60),
+        String(body.company || '').trim().slice(0, 140),
+        String(body.jobTitle || '').trim().slice(0, 120),
+        String(body.notes || '').trim().slice(0, 500)
+      );
+    res.status(201).json({ ok: true, id: info.lastInsertRowid });
+  });
+
+  // ========================
   // CLOUDFLARE D1 SQL EXPORT (COMMENT-FREE FOR SINGLE-LINE D1 CONSOLE PASTE)
   // ========================
   const D1_INDEXES_SQL = [
@@ -15170,6 +15544,8 @@ END:VEVENT`
     'CREATE INDEX IF NOT EXISTS idx_expense_reports_status ON expense_reports(status);',
     'CREATE INDEX IF NOT EXISTS idx_attendance_logs_employee ON attendance_logs(employee_id);',
     'CREATE INDEX IF NOT EXISTS idx_payslips_employee ON payslips(employee_id);',
+    'CREATE INDEX IF NOT EXISTS idx_digital_cards_slug ON digital_business_cards(slug);',
+    'CREATE INDEX IF NOT EXISTS idx_digital_card_leads_card ON digital_card_leads(card_id);',
   ].join('\n');
 
   const buildD1SchemaSql = () => {
@@ -15185,8 +15561,8 @@ END:VEVENT`
   router.get('/public/cloudflare-sql', async (_req, res) => {
     res.json({
       dialect: 'd1-sqlite',
-      tables: 83,
-      indexes: 29,
+      tables: 85,
+      indexes: 31,
       sql: buildD1SchemaSql(),
     });
   });

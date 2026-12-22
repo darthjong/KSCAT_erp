@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   Copy,
+  CreditCard,
   KeyRound,
   Lock,
   RefreshCw,
@@ -17,6 +18,10 @@ import { Modal } from './Modal';
 import { ModuleHeader } from './FeatureGuide';
 import { StatusText } from './StatusText';
 
+const DigitalBusinessCardTab = lazy(() =>
+  import('./profile/DigitalBusinessCardTab').then((m) => ({ default: m.DigitalBusinessCardTab }))
+);
+
 interface UserProfileViewProps {
   currentUser: UserProfile;
   onUserUpdated: () => Promise<void>;
@@ -24,6 +29,7 @@ interface UserProfileViewProps {
 }
 
 export function UserProfileView({ currentUser, onUserUpdated, onNotify }: UserProfileViewProps) {
+  const [activeTab, setActiveTab] = useState<'account' | 'card'>('account');
   const [fullName, setFullName] = useState(currentUser.fullName);
   const [username, setUsername] = useState(currentUser.username);
   const [email, setEmail] = useState(currentUser.email);
@@ -192,10 +198,58 @@ export function UserProfileView({ currentUser, onUserUpdated, onNotify }: UserPr
   return (
     <div className="space-y-6">
       <ModuleHeader
-        title="My Profile & Account Security"
-        description="Update your contact details and timezone, rotate your password, configure TOTP multi-factor authentication, and manage active sessions."
+        title="My Profile & Digital Business Card"
+        description="Manage your personal account details, security settings, and create a shareable HiHello-style digital business card with QR code and contact exchange."
       />
 
+      {/* Top Section Tabs */}
+      <div
+        className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 max-w-full overflow-x-auto"
+        role="tablist"
+        aria-label="User profile sections"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'account'}
+          onClick={() => setActiveTab('account')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            activeTab === 'account'
+              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+          }`}
+        >
+          <User className="w-3.5 h-3.5" />
+          <span>Account &amp; Security</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'card'}
+          onClick={() => setActiveTab('card')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            activeTab === 'card'
+              ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+              : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+          }`}
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          <span>Digital Business Card</span>
+        </button>
+      </div>
+
+      {activeTab === 'card' ? (
+        <Suspense
+          fallback={
+            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-10 text-center text-sm text-zinc-500">
+              Loading digital business card studio...
+            </div>
+          }
+        >
+          <DigitalBusinessCardTab currentUser={currentUser} onNotify={onNotify} />
+        </Suspense>
+      ) : (
+        <>
       {/* Identity Overview Header */}
       <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -549,6 +603,8 @@ export function UserProfileView({ currentUser, onUserUpdated, onNotify }: UserPr
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Enroll MFA Modal */}
       <Modal

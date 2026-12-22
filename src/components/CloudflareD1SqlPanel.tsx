@@ -160,9 +160,9 @@ export function CloudflareD1SqlPanel({ accessMode, onNotify }: CloudflareD1SqlPa
               Comment-free SQLite/D1 SQL with no transaction wrappers—safe to paste directly into the single-line Cloudflare D1 Console or run with Wrangler CLI.
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
-              <span>83 tables</span>
+              <span>85 tables</span>
               <span aria-hidden="true">·</span>
-              <span>29 indexes</span>
+              <span>31 indexes</span>
               <span aria-hidden="true">·</span>
               <span>{lineCount.toLocaleString()} lines</span>
               <span aria-hidden="true">·</span>

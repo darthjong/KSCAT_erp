@@ -27,3 +27,5 @@ CREATE INDEX IF NOT EXISTS idx_leave_requests_employee ON leave_requests(employe
 CREATE INDEX IF NOT EXISTS idx_expense_reports_status ON expense_reports(status);
 CREATE INDEX IF NOT EXISTS idx_attendance_logs_employee ON attendance_logs(employee_id);
 CREATE INDEX IF NOT EXISTS idx_payslips_employee ON payslips(employee_id);
+CREATE INDEX IF NOT EXISTS idx_digital_cards_slug ON digital_business_cards(slug);
+CREATE INDEX IF NOT EXISTS idx_digital_card_leads_card ON digital_card_leads(card_id);
