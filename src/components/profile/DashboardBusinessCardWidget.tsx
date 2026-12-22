@@ -98,7 +98,7 @@ export function DashboardBusinessCardWidget({
 
   return (
     <>
-      <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+      <section className="rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md overflow-hidden">
         <div className="h-1.5 w-full" style={{ background: theme.gradient || accent }} />
         <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           {/* Identity */}

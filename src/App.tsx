@@ -75,6 +75,11 @@ const CrmEmbedFormPage = lazy(() =>
 const PublicBusinessCardPage = lazy(() =>
   import('./components/profile/PublicBusinessCardPage').then((m) => ({ default: m.PublicBusinessCardPage }))
 );
+const AnimatedTelemetryBackground = lazy(() =>
+  import('./components/projects/AnimatedTelemetryBackground').then((m) => ({
+    default: m.AnimatedTelemetryBackground,
+  }))
+);
 import { setDefaultCurrency } from './lib/format';
 import { setPdfCompanyContext } from './lib/pdfExport';
 import { applyErpThemeToDocument } from './lib/theme';
@@ -231,7 +236,16 @@ export default function App() {
   const [profileInitialTab, setProfileInitialTab] = useState<'account' | 'card'>('account');
   const [searchFocus, setSearchFocus] = useState<SearchFocusHint | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('kscat_color_mode');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return false;
+  });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   useEffect(() => {
@@ -248,12 +262,31 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  const toggleDarkMode = useCallback(() => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('kscat_color_mode', next ? 'dark' : 'light');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   function applySystemSettings(settings?: SystemSettings | null) {
     if (!settings) return;
     setSystemSettings(settings);
     setPdfCompanyContext(settings);
-    const appliedTheme = applyErpThemeToDocument(settings, { applyColorMode: true });
-    if (appliedTheme.darkMode !== undefined) {
+    let savedMode: string | null = null;
+    try {
+      savedMode = window.localStorage.getItem('kscat_color_mode');
+    } catch {
+      savedMode = null;
+    }
+    const hasSavedMode = savedMode === 'dark' || savedMode === 'light';
+    const appliedTheme = applyErpThemeToDocument(settings, { applyColorMode: !hasSavedMode });
+    if (!hasSavedMode && appliedTheme.darkMode !== undefined) {
       setDarkMode(appliedTheme.darkMode);
     }
     if (settings.default_currency) {
@@ -365,7 +398,18 @@ export default function App() {
   const currentNav = visibleNav.find((n) => n.key === activeModule) ?? visibleNav[0];
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex">
+    <div className="relative min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex">
+      {/* Animated Generative Background on Dashboard */}
+      {currentNav?.key === 'dashboard' && (
+        <Suspense fallback={null}>
+          <AnimatedTelemetryBackground
+            variant={darkMode ? 'dark' : 'light'}
+            accentColor={systemSettings?.theme_accent || (darkMode ? '#f59e0b' : '#c2410c')}
+            secondaryColor={darkMode ? '#38bdf8' : '#2563eb'}
+          />
+        </Suspense>
+      )}
+
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -376,7 +420,7 @@ export default function App() {
 
       {/* Left Navigation Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-zinc-900 border-r border-zinc-200 dark:border-zinc-800 flex flex-col transition-transform duration-150 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-r border-zinc-200 dark:border-zinc-800 flex flex-col transition-transform duration-150 lg:relative lg:z-20 lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -498,8 +542,9 @@ export default function App() {
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setDarkMode((d) => !d)}
+              onClick={toggleDarkMode}
               aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={darkMode ? 'Switch to light mode' : 'Switch to night mode'}
               className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -539,7 +584,7 @@ export default function App() {
         )}
 
         {/* Active Module Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+        <main className="relative z-10 flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
           <Suspense
             fallback={
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-sm text-zinc-500">

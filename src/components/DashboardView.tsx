@@ -240,7 +240,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
+              className="h-28 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md animate-pulse"
             />
           ))}
         </div>
@@ -248,11 +248,11 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-24 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse"
+              className="h-24 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md animate-pulse"
             />
           ))}
         </div>
-        <div className="h-80 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 animate-pulse" />
+        <div className="h-80 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md animate-pulse" />
       </div>
     );
   }
@@ -291,7 +291,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
       />
       {/* Primary 4-Column Financial KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Treasury Cash Balance
           </div>
@@ -303,7 +303,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Open Customer Receivables
           </div>
@@ -315,7 +315,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Open Proposals Pipeline
           </div>
@@ -327,7 +327,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
             Supplier Payables Due
           </div>
@@ -348,7 +348,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Summary Analytics Strip: Active Projects, Pending Guest Registrations & Revenue Trend */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col justify-between gap-2">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Active Projects</span>
             <button
@@ -373,7 +373,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col justify-between gap-2">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Pending Guest Registrations
@@ -407,7 +407,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col justify-between gap-2">
+        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Latest Period Billed Revenue
@@ -446,7 +446,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
       {/* Recharts Summary Analytics Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Revenue & Cashflow Trends (Recharts ComposedChart) */}
-        <div className="lg:col-span-7 p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="lg:col-span-7 p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -608,7 +608,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
         </div>
 
         {/* Right: Active Projects Progress & Guest Registrations Pipeline (Recharts BarChart) */}
-        <div className="lg:col-span-5 p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col">
+        <div className="lg:col-span-5 p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -784,7 +784,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Watchlist Row: Pending Guest Registrations + Stock Replenishment Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -834,7 +834,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
         </div>
 
         {/* Low Stock Alert Panel */}
-        <div className="p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col">
+        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -888,7 +888,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Bottom Grids: Pending Invoices + Audit Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -946,7 +946,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           )}
         </div>
 
-        <div className="p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
