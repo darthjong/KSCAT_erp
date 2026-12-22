@@ -47,13 +47,6 @@ export function BusinessCardPreview({
   const posY = Number.isFinite(card.bannerPosY) ? card.bannerPosY : 25;
   const isPan = card.bannerAnimation === 'cinematic_pan';
 
-  const initials = (card.displayName || 'K')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
-
   const quickActions = [
     card.phone ? { label: 'Call', href: `tel:${card.phone}`, Icon: Phone, ext: false } : null,
     card.email ? { label: 'Email', href: `mailto:${card.email}`, Icon: Mail, ext: false } : null,
@@ -149,38 +142,23 @@ export function BusinessCardPreview({
 
   return (
     <article className="w-full max-w-[388px] mx-auto rounded-2xl bg-white dark:bg-zinc-950 border border-zinc-200/90 dark:border-zinc-800 overflow-hidden shadow-2xl shadow-zinc-950/15">
-      {/* Header Region — Company Logo anchored in Upper Right Corner with Transparent Background */}
+      {/* Header Region — Tall Banner with Company Logo anchored in Upper Right Corner (Transparent Background) */}
       {isMinimal ? (
         <header className="relative px-6 pt-6 pb-4 border-b border-zinc-100 dark:border-zinc-800/80">
-          <div className="flex items-start justify-between gap-4">
-            <div className="w-16 h-16 rounded-2xl overflow-hidden bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0">
-              {card.avatarUrl ? (
-                <img
-                  src={card.avatarUrl}
-                  alt={card.displayName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="font-display font-bold text-xl tracking-tight" style={{ color: accent }}>
-                  {initials}
-                </span>
-              )}
-            </div>
-
+          <div className="flex items-start justify-end">
             {card.companyLogoUrl && (
               <img
                 src={card.companyLogoUrl}
                 alt={card.companyName || 'Company logo'}
                 referrerPolicy="no-referrer"
-                className="h-9 w-auto max-w-[132px] object-contain object-right bg-transparent shrink-0"
+                className="h-9 w-auto max-w-[140px] object-contain object-right bg-transparent shrink-0"
               />
             )}
           </div>
           <div className="mt-4 h-0.5 w-12 rounded-full" style={{ backgroundColor: accent }} />
         </header>
       ) : (
-        <header className="relative h-44 overflow-hidden" style={{ background: bannerGradient }}>
+        <header className="relative h-64 overflow-hidden" style={{ background: bannerGradient }}>
           {card.coverUrl ? (
             <img
               src={card.coverUrl}
@@ -201,7 +179,7 @@ export function BusinessCardPreview({
 
           {/* Measured Contrast Scrim for upper-right transparent logo & crisp lower edge */}
           <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/30 z-[5]"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/25 z-[5]"
             aria-hidden="true"
           />
 
@@ -239,81 +217,52 @@ export function BusinessCardPreview({
         </header>
       )}
 
-      {/* Portrait & Compact Action Controls Row */}
-      {!isMinimal && (
-        <div className="px-6 -mt-10 relative z-20 flex items-end justify-between gap-3">
-          <div className="w-[76px] h-[76px] rounded-2xl ring-4 ring-white dark:ring-zinc-950 overflow-hidden bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center shrink-0 shadow-md">
-            {card.avatarUrl ? (
-              <img
-                src={card.avatarUrl}
-                alt={card.displayName}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="font-display font-bold text-2xl tracking-tight" style={{ color: accent }}>
-                {initials}
-              </span>
-            )}
-          </div>
-
-          {interactive && (onOpenQr || onShare) && (
-            <div className="flex items-center gap-1.5 mb-1">
-              {onOpenQr && (
-                <button
-                  type="button"
-                  onClick={onOpenQr}
-                  aria-label="Show QR code"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-                >
-                  <QrCode className="w-4 h-4" />
-                </button>
-              )}
-              {(onShare || onOpenQr) && (
-                <button
-                  type="button"
-                  onClick={onShare || onOpenQr}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>Share</span>
-                </button>
+      {/* Body Content */}
+      <div className="px-6 pt-5 pb-6 space-y-5">
+        {/* Identity, Role & Compact QR/Share Controls */}
+        <section className="space-y-1.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-[22px] font-bold tracking-tight leading-tight text-zinc-900 dark:text-zinc-50">
+                {card.displayName || 'Your Name'}
+                {card.pronouns && (
+                  <span className="ml-2 text-xs font-normal text-zinc-400 dark:text-zinc-500">
+                    {card.pronouns}
+                  </span>
+                )}
+              </h2>
+              {card.jobTitle && (
+                <p className="mt-0.5 text-sm font-semibold tracking-tight" style={{ color: accent }}>
+                  {card.jobTitle}
+                </p>
               )}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* Body Content */}
-      <div className="px-6 pt-4 pb-6 space-y-5">
-        {/* Identity & Role */}
-        <section className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-display text-[22px] font-bold tracking-tight leading-tight text-zinc-900 dark:text-zinc-50">
-              {card.displayName || 'Your Name'}
-              {card.pronouns && (
-                <span className="ml-2 text-xs font-normal text-zinc-400 dark:text-zinc-500">
-                  {card.pronouns}
-                </span>
-              )}
-            </h2>
-            {isMinimal && interactive && onOpenQr && (
-              <button
-                type="button"
-                onClick={onOpenQr}
-                aria-label="Show QR code"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 shrink-0"
-              >
-                <QrCode className="w-4 h-4" />
-              </button>
+            {interactive && (onOpenQr || onShare) && (
+              <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                {onOpenQr && (
+                  <button
+                    type="button"
+                    onClick={onOpenQr}
+                    aria-label="Show QR code"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <QrCode className="w-4 h-4" />
+                  </button>
+                )}
+                {(onShare || onOpenQr) && (
+                  <button
+                    type="button"
+                    onClick={onShare || onOpenQr}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
-
-          {card.jobTitle && (
-            <p className="text-sm font-semibold tracking-tight" style={{ color: accent }}>
-              {card.jobTitle}
-            </p>
-          )}
           {(card.department || card.companyName) && (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {[card.department, card.companyName].filter(Boolean).join(' · ')}
