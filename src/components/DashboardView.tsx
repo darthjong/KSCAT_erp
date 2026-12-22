@@ -12,10 +12,30 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, PackageCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Boxes,
+  Building2,
+  CreditCard,
+  FolderKanban,
+  Landmark,
+  PackageCheck,
+  Receipt,
+  ShoppingCart,
+  Target,
+  TrendingUp,
+  UserCircle,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { formatCurrency, formatDate, formatDateTime } from '../lib/format';
+import { exportTableToPdf } from '../lib/pdfExport';
 import type { DashboardPayload } from '../types/erp';
+import { ErpKpiStrip, type ErpKpiItem } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { ModuleHeader } from './FeatureGuide';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
 import { StatusText } from './StatusText';
@@ -29,6 +49,7 @@ interface DashboardViewProps {
 
 type TrendChartMode = 'revenue' | 'cashflow';
 type OpsChartMode = 'projects' | 'guests';
+type DashboardLens = 'overview' | 'sales' | 'finance' | 'operations';
 
 function formatCompactMoney(val: number): string {
   const abs = Math.abs(val);
@@ -193,6 +214,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
   const [error, setError] = useState('');
   const [trendMode, setTrendMode] = useState<TrendChartMode>('revenue');
   const [opsMode, setOpsMode] = useState<OpsChartMode>('projects');
+  const [viewLens, setViewLens] = useState<DashboardLens>('overview');
   const [isDark, setIsDark] = useState(false);
   const [accentHex, setAccentHex] = useState('#ea580c');
   const [dateFrom, setDateFrom] = useState('');
@@ -248,11 +270,11 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-24 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md animate-pulse"
+              className="erp-glass h-24 rounded-2xl animate-pulse"
             />
           ))}
         </div>
-        <div className="h-80 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md animate-pulse" />
+        <div className="erp-glass h-80 rounded-2xl animate-pulse" />
       </div>
     );
   }
@@ -274,12 +296,305 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
   const guestPipelineByEvent = data.guestPipelineByEvent ?? [];
   const pendingGuests = data.pendingGuests ?? [];
 
+  const today = new Date().toISOString().slice(0, 10);
+
+  function handleExportCsv() {
+    exportTableToCsv({
+      filename: `kscat-dashboard-trends-${today}.csv`,
+      columns: [
+        { header: 'Month', key: 'month' },
+        { header: 'Label', key: 'label' },
+        { header: 'Billed Revenue', format: (r) => r.billedRevenue.toFixed(2) },
+        { header: 'Collected Inflow', format: (r) => r.collectedInflow.toFixed(2) },
+        { header: 'Expenses / Outflow', format: (r) => r.expensesOutflow.toFixed(2) },
+        { header: 'Net Cashflow', format: (r) => r.netCashflow.toFixed(2) },
+      ],
+      rows: revenueTrends,
+    });
+    onNotify?.('Dashboard trends exported as CSV.');
+  }
+
+  function handleExportPdf() {
+    if (!data) return;
+    exportTableToPdf({
+      title: 'Executive Operations Dashboard Snapshot',
+      subtitle: '6-Month Revenue, Cashflow & Operational Summary',
+      moduleLabel: 'Overview · Executive Dashboard',
+      filename: `kscat-dashboard-snapshot-${today}.pdf`,
+      orientation: 'landscape',
+      kpis: [
+        { label: 'Cash Balance', value: formatCurrency(data.kpis.cashBalance) },
+        { label: 'Open Receivables', value: formatCurrency(data.kpis.openReceivables) },
+        { label: 'Open Pipeline', value: formatCurrency(data.kpis.openProposalsValue), tone: 'accent' },
+        { label: 'Low Stock Alerts', value: String(data.lowStock.length) },
+      ],
+      columns: [
+        { header: 'Period', key: 'label' },
+        { header: 'Month', key: 'month', width: 22 },
+        { header: 'Billed Revenue', align: 'right', format: (r) => formatCurrency(r.billedRevenue) },
+        { header: 'Collected Inflow', align: 'right', format: (r) => formatCurrency(r.collectedInflow) },
+        { header: 'Costs / Outflow', align: 'right', format: (r) => formatCurrency(r.expensesOutflow) },
+        { header: 'Net Cashflow', align: 'right', format: (r) => formatCurrency(r.netCashflow) },
+      ],
+      rows: revenueTrends,
+    });
+    onNotify?.('Dashboard snapshot exported as PDF.');
+  }
+
+  const kpisByLens: Record<DashboardLens, ErpKpiItem[]> = {
+    overview: [
+      {
+        id: 'cash',
+        label: 'Treasury Cash Balance',
+        value: formatCurrency(data.kpis.cashBalance),
+        sublabel: 'Active checking, reserve & cash boxes',
+        icon: Landmark,
+        tone: 'emerald',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'ar',
+        label: 'Open Receivables',
+        value: formatCurrency(data.kpis.openReceivables),
+        sublabel: `Total billed: ${formatCurrency(data.kpis.totalBilled)}`,
+        icon: Receipt,
+        tone: 'sky',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'pipeline',
+        label: 'Open Proposals Pipeline',
+        value: formatCurrency(data.kpis.openProposalsValue),
+        sublabel: `${data.kpis.openProposalsCount} active commercial quote(s)`,
+        icon: Target,
+        tone: 'accent',
+        onClick: () => onNavigate('commerce'),
+      },
+      {
+        id: 'payables',
+        label: 'Supplier Payables Due',
+        value: formatCurrency(data.kpis.openPayables),
+        sublabel: `${data.pendingInvoices.length} unpaid invoice(s) tracked`,
+        icon: CreditCard,
+        tone: data.kpis.openPayables > 0 ? 'amber' : 'slate',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'low-stock',
+        label: 'Low-Stock Alerts',
+        value: String(data.lowStock.length),
+        sublabel: data.lowStock.length > 0 ? 'Click to review inventory' : 'All SKUs nominal',
+        icon: AlertTriangle,
+        tone: data.lowStock.length > 0 ? 'rose' : 'emerald',
+        onClick: () => onNavigate('inventory'),
+      },
+    ],
+    sales: [
+      {
+        id: 's-pipe',
+        label: 'Open Proposals Pipeline',
+        value: formatCurrency(data.kpis.openProposalsValue),
+        sublabel: `${data.kpis.openProposalsCount} active quotes`,
+        icon: Target,
+        tone: 'accent',
+        onClick: () => onNavigate('commerce'),
+      },
+      {
+        id: 's-rev',
+        label: 'Latest Billed Revenue',
+        value: formatCurrency(data.kpis.monthlyRevenueCurrent),
+        sublabel:
+          data.kpis.revenueGrowthPct !== null
+            ? `${data.kpis.revenueGrowthPct >= 0 ? '+' : ''}${data.kpis.revenueGrowthPct}% vs prior period`
+            : `Prior: ${formatCurrency(data.kpis.monthlyRevenuePrevious)}`,
+        icon: TrendingUp,
+        tone: (data.kpis.revenueGrowthPct ?? 0) >= 0 ? 'emerald' : 'rose',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 's-guests',
+        label: 'Pending Guest Leads',
+        value: String(data.kpis.pendingGuestRegistrations),
+        sublabel: `${data.kpis.totalGuestRegistrations} total collected`,
+        icon: Users,
+        tone: data.kpis.pendingGuestRegistrations > 0 ? 'amber' : 'emerald',
+        onClick: () => onNavigate('projects'),
+      },
+      {
+        id: 's-conv',
+        label: 'Converted to CRM',
+        value: String(data.kpis.convertedGuestRegistrations),
+        sublabel: `${data.kpis.activeGuestFormsCount} active guest form(s)`,
+        icon: Building2,
+        tone: 'sky',
+        onClick: () => onNavigate('crm'),
+      },
+    ],
+    finance: [
+      {
+        id: 'f-cash',
+        label: 'Treasury Cash Balance',
+        value: formatCurrency(data.kpis.cashBalance),
+        sublabel: 'Ready liquidity across accounts',
+        icon: Landmark,
+        tone: 'emerald',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'f-ar',
+        label: 'Open Receivables (AR)',
+        value: formatCurrency(data.kpis.openReceivables),
+        sublabel: `Total billed: ${formatCurrency(data.kpis.totalBilled)}`,
+        icon: Receipt,
+        tone: 'sky',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'f-ap',
+        label: 'Supplier Payables (AP)',
+        value: formatCurrency(data.kpis.openPayables),
+        sublabel: `${data.pendingInvoices.length} pending bills/invoices`,
+        icon: CreditCard,
+        tone: 'rose',
+        onClick: () => onNavigate('billing'),
+      },
+      {
+        id: 'f-mom',
+        label: 'Period Revenue',
+        value: formatCurrency(data.kpis.monthlyRevenueCurrent),
+        sublabel: `Prior period: ${formatCurrency(data.kpis.monthlyRevenuePrevious)}`,
+        icon: TrendingUp,
+        tone: 'accent',
+        onClick: () => onNavigate('billing'),
+      },
+    ],
+    operations: [
+      {
+        id: 'o-proj',
+        label: 'Active Projects',
+        value: String(data.kpis.activeProjectsCount),
+        sublabel: `${data.kpis.completedProjectsCount} completed`,
+        icon: FolderKanban,
+        tone: 'sky',
+        progressPct: data.kpis.avgProjectProgress,
+        onClick: () => onNavigate('projects'),
+      },
+      {
+        id: 'o-prog',
+        label: 'Avg Project Progress',
+        value: `${data.kpis.avgProjectProgress}%`,
+        sublabel: `${formatCurrency(data.kpis.activeProjectsBudget)} active budget`,
+        icon: TrendingUp,
+        tone: 'emerald',
+        progressPct: data.kpis.avgProjectProgress,
+        onClick: () => onNavigate('projects'),
+      },
+      {
+        id: 'o-stock',
+        label: 'Stock Alerts',
+        value: String(data.lowStock.length),
+        sublabel: data.lowStock.length > 0 ? 'Below min reorder level' : 'All SKUs above min',
+        icon: Boxes,
+        tone: data.lowStock.length > 0 ? 'rose' : 'emerald',
+        onClick: () => onNavigate('inventory'),
+      },
+      {
+        id: 'o-events',
+        label: 'Active Guest Forms',
+        value: String(data.kpis.activeGuestFormsCount),
+        sublabel: `${data.kpis.pendingGuestRegistrations} awaiting follow-up`,
+        icon: Users,
+        tone: 'amber',
+        onClick: () => onNavigate('projects'),
+      },
+    ],
+  };
+
+  const quickActions = [
+    { label: 'Sales & Quotes', icon: ShoppingCart, onClick: () => onNavigate('commerce') },
+    { label: 'Inventory', icon: Boxes, onClick: () => onNavigate('inventory') },
+    { label: 'Finance', icon: Landmark, onClick: () => onNavigate('billing') },
+    { label: 'Human Resources', icon: UsersRound, onClick: () => onNavigate('hr') },
+    { label: 'CRM Directory', icon: Building2, onClick: () => onNavigate('crm') },
+    { label: 'Projects & Forms', icon: FolderKanban, onClick: () => onNavigate('projects') },
+    ...(onOpenDigitalCard
+      ? [{ label: 'Business Card', icon: UserCircle, onClick: onOpenDigitalCard }]
+      : []),
+  ];
+
+  const totalAlerts =
+    data.lowStock.length + data.pendingGuests.length + data.pendingInvoices.length;
+
   return (
-    <div className="space-y-6">
-      <ModuleHeader
-        title="Executive Operations Dashboard"
-        description="Monitor live treasury cash, open receivables and payables, active projects, pending event guest leads, and 6-month financial trends."
-      />
+    <div className="space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <ModuleHeader
+          title="Executive Operations Dashboard"
+          description="Monitor live treasury cash, open receivables and payables, active projects, pending event guest leads, and 6-month financial trends."
+        />
+        <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
+      </div>
+
+      {/* One-Click Quick Actions Strip */}
+      <div className="erp-glass erp-fade-up rounded-2xl p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 overflow-x-auto erp-scroll-x pb-0.5">
+          {quickActions.map((act) => {
+            const Icon = act.icon;
+            return (
+              <button
+                key={act.label}
+                type="button"
+                onClick={act.onClick}
+                className="erp-glass-subtle hover:bg-white dark:hover:bg-white/10 px-3 py-1.5 rounded-xl text-xs font-medium text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all hover:-translate-y-0.5"
+              >
+                <Icon className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
+                <span>{act.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {totalAlerts > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate(data.lowStock.length > 0 ? 'inventory' : 'billing')}
+              className="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <AlertTriangle className="w-3 h-3" />
+              <span>{totalAlerts} Action Item{totalAlerts === 1 ? '' : 's'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Role Lens Switcher + Date Range */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl self-start">
+          {(
+            [
+              { key: 'overview', label: 'Executive Overview' },
+              { key: 'sales', label: 'Sales & Leads' },
+              { key: 'finance', label: 'Finance & AR/AP' },
+              { key: 'operations', label: 'Projects & Ops' },
+            ] as Array<{ key: DashboardLens; label: string }>
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setViewLens(item.key)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-all ${
+                viewLens === item.key
+                  ? 'erp-tab-active text-zinc-900 dark:text-white'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <DateRangeFilterToolbar
         dateFrom={dateFrom}
         dateTo={dateTo}
@@ -289,56 +604,9 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
         }}
         scopeLabel="Dashboard Period"
       />
-      {/* Primary 4-Column Financial KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
-          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Treasury Cash Balance
-          </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-            {formatCurrency(data.kpis.cashBalance)}
-          </div>
-          <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            Active checking, reserve & cash boxes
-          </div>
-        </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
-          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Open Customer Receivables
-          </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-            {formatCurrency(data.kpis.openReceivables)}
-          </div>
-          <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-            Total billed: {formatCurrency(data.kpis.totalBilled)}
-          </div>
-        </div>
-
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
-          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Open Proposals Pipeline
-          </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-            {formatCurrency(data.kpis.openProposalsValue)}
-          </div>
-          <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-            {data.kpis.openProposalsCount} active commercial quote(s)
-          </div>
-        </div>
-
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
-          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            Supplier Payables Due
-          </div>
-          <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-            {formatCurrency(data.kpis.openPayables)}
-          </div>
-          <div className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-            {data.lowStock.length} SKU(s) below min stock threshold
-          </div>
-        </div>
-      </div>
+      {/* Role-Specific Live KPI Strip */}
+      <ErpKpiStrip items={kpisByLens[viewLens]} />
 
       {/* My Digital Business Card Quick Share Widget */}
       <DashboardBusinessCardWidget
@@ -348,7 +616,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Summary Analytics Strip: Active Projects, Pending Guest Registrations & Revenue Trend */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
+        <div className="p-5 erp-glass rounded-2xl flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Active Projects</span>
             <button
@@ -373,7 +641,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
+        <div className="p-5 erp-glass rounded-2xl flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Pending Guest Registrations
@@ -407,7 +675,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           </div>
         </div>
 
-        <div className="p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col justify-between gap-2">
+        <div className="p-5 erp-glass rounded-2xl flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
               Latest Period Billed Revenue
@@ -446,7 +714,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
       {/* Recharts Summary Analytics Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Revenue & Cashflow Trends (Recharts ComposedChart) */}
-        <div className="lg:col-span-7 p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
+        <div className="lg:col-span-7 p-6 erp-glass rounded-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -457,14 +725,14 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 self-start sm:self-auto">
+            <div className="erp-tab-bar inline-flex items-center gap-1 p-1 rounded-xl self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setTrendMode('revenue')}
-                className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-all ${
                   trendMode === 'revenue'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Revenue Trends
@@ -472,15 +740,23 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
               <button
                 type="button"
                 onClick={() => setTrendMode('cashflow')}
-                className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-all ${
                   trendMode === 'cashflow'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Treasury Cashflow
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('billing')}
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline shrink-0"
+            >
+              <span>Drill down</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-600 dark:text-zinc-400 mb-3">
@@ -608,7 +884,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
         </div>
 
         {/* Right: Active Projects Progress & Guest Registrations Pipeline (Recharts BarChart) */}
-        <div className="lg:col-span-5 p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col">
+        <div className="lg:col-span-5 p-6 erp-glass rounded-2xl flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -621,14 +897,14 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 self-start sm:self-auto">
+            <div className="erp-tab-bar inline-flex items-center gap-1 p-1 rounded-xl self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setOpsMode('projects')}
-                className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-all ${
                   opsMode === 'projects'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Projects
@@ -636,10 +912,10 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
               <button
                 type="button"
                 onClick={() => setOpsMode('guests')}
-                className={`px-3 py-1 text-xs font-medium rounded-md whitespace-nowrap shrink-0 transition-colors ${
+                className={`px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 transition-all ${
                   opsMode === 'guests'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Guest Leads
@@ -784,7 +1060,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Watchlist Row: Pending Guest Registrations + Stock Replenishment Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
+        <div className="p-6 erp-glass rounded-2xl">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -834,7 +1110,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
         </div>
 
         {/* Low Stock Alert Panel */}
-        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md flex flex-col">
+        <div className="p-6 erp-glass rounded-2xl flex flex-col">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -888,7 +1164,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
 
       {/* Bottom Grids: Pending Invoices + Audit Feed */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
+        <div className="p-6 erp-glass rounded-2xl">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
@@ -946,7 +1222,7 @@ export function DashboardView({ onNavigate, onOpenDigitalCard, onNotify }: Dashb
           )}
         </div>
 
-        <div className="p-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/88 dark:bg-zinc-900/80 backdrop-blur-md">
+        <div className="p-6 erp-glass rounded-2xl">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div>
               <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">

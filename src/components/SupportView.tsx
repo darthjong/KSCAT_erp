@@ -1,10 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BookOpen, LifeBuoy, Pencil, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { matchesDateRange } from '../lib/dateRange';
 import { formatDateTime } from '../lib/format';
+import { exportTableToPdf } from '../lib/pdfExport';
 import type { KbArticle, PermissionMap, SearchFocusHint, ThirdParty, TicketItem } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { StatusText } from './StatusText';
@@ -257,6 +261,63 @@ export function SupportView({ permissions, focusHint, onNotify }: SupportViewPro
     }
   }
 
+  const openCount = tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length;
+  const criticalCount = tickets.filter(
+    (t) => (t.severity === 'critical' || t.severity === 'high') && t.status !== 'closed'
+  ).length;
+  const resolvedCount = tickets.filter((t) => t.status === 'closed').length;
+
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'kb') {
+      exportTableToCsv({
+        filename: `kscat-kb-articles-${today}.csv`,
+        columns: [
+          { header: 'Title', key: 'title' },
+          { header: 'Category', key: 'category' },
+          { header: 'Updated', format: (a: KbArticle) => formatDateTime(a.updated_at) },
+        ],
+        rows: filteredArticles,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-support-tickets-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Subject', key: 'subject' },
+          { header: 'Category', key: 'category' },
+          { header: 'Severity', key: 'severity' },
+          { header: 'Assignee', key: 'assignee_name' },
+          { header: 'Status', key: 'status' },
+          { header: 'Created', format: (t: TicketItem) => formatDateTime(t.created_at) },
+        ],
+        rows: filteredTickets,
+      });
+    }
+    onNotify('Support export CSV downloaded.');
+  }
+
+  function handleExportPdf() {
+    const today = new Date().toISOString().slice(0, 10);
+    exportTableToPdf({
+      title: 'Support Tickets Register',
+      subtitle: 'Active Queue, Severity & Resolution Status',
+      moduleLabel: 'Support · Helpdesk',
+      filename: `kscat-support-tickets-${today}.pdf`,
+      orientation: 'landscape',
+      columns: [
+        { header: 'Ref', key: 'ref', width: 22 },
+        { header: 'Subject', key: 'subject' },
+        { header: 'Category', key: 'category' },
+        { header: 'Severity', format: (t: TicketItem) => t.severity.toUpperCase(), width: 20 },
+        { header: 'Assignee', key: 'assignee_name' },
+        { header: 'Status', format: (t: TicketItem) => t.status.replace(/_/g, ' ').toUpperCase(), width: 24 },
+      ],
+      rows: filteredTickets,
+    });
+    onNotify('Support tickets PDF downloaded.');
+  }
+
   return (
     <div className="space-y-5">
       <ModuleHeader
@@ -264,15 +325,59 @@ export function SupportView({ permissions, focusHint, onNotify }: SupportViewPro
         description="Manage customer support tickets, triage issue severity, and maintain self-service documentation."
       />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800 self-start">
+      {!loading && (
+        <ErpKpiStrip
+          items={[
+            {
+              id: 'open',
+              label: 'Active Tickets',
+              value: String(openCount),
+              sublabel: `${tickets.length} total in queue`,
+              icon: LifeBuoy,
+              tone: openCount > 0 ? 'accent' : 'emerald',
+              active: tab === 'tickets',
+              onClick: () => setTab('tickets'),
+            },
+            {
+              id: 'critical',
+              label: 'High / Critical Open',
+              value: String(criticalCount),
+              sublabel: 'Priority triage required',
+              icon: Sparkles,
+              tone: criticalCount > 0 ? 'rose' : 'emerald',
+            },
+            {
+              id: 'resolved',
+              label: 'Resolved Tickets',
+              value: String(resolvedCount),
+              sublabel: `${tickets.length > 0 ? Math.round((resolvedCount / tickets.length) * 100) : 100}% resolution rate`,
+              icon: Send,
+              tone: 'emerald',
+              progressPct: tickets.length > 0 ? (resolvedCount / tickets.length) * 100 : 100,
+            },
+            {
+              id: 'kb',
+              label: 'Knowledge Articles',
+              value: String(articles.length),
+              sublabel: 'Self-service SOPs & guides',
+              icon: BookOpen,
+              tone: 'sky',
+              active: tab === 'kb',
+              onClick: () => setTab('kb'),
+            },
+          ]}
+        />
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full self-start">
           <button
             type="button"
             onClick={() => setTab('tickets')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'tickets'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <LifeBuoy className="w-3.5 h-3.5" />
@@ -281,10 +386,10 @@ export function SupportView({ permissions, focusHint, onNotify }: SupportViewPro
           <button
             type="button"
             onClick={() => setTab('kb')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'kb'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -292,16 +397,19 @@ export function SupportView({ permissions, focusHint, onNotify }: SupportViewPro
           </button>
         </div>
 
-        {canWrite && (
-          <button
-            type="button"
-            onClick={() => (tab === 'tickets' ? openCreateTicket() : openCreateKb())}
-            className="px-4 py-2 rounded-lg bg-orange-700 hover:bg-orange-800 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{tab === 'tickets' ? 'Open Ticket' : 'New KB Article'}</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => (tab === 'tickets' ? openCreateTicket() : openCreateKb())}
+              className="px-4 py-2 rounded-lg bg-orange-700 hover:bg-orange-800 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{tab === 'tickets' ? 'Open Ticket' : 'New KB Article'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <FeatureGuide

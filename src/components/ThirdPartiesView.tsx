@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Award, Building2, Code2, FileDown, Handshake, Pencil, PhoneCall, Plus, RefreshCw, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import { Award, Building2, Code2, Handshake, Pencil, PhoneCall, Plus, RefreshCw, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { formatDateRangeLabel, matchesDateRange, overlapsDateRange } from '../lib/dateRange';
 import { formatCurrency, formatDate } from '../lib/format';
 import { exportTableToPdf } from '../lib/pdfExport';
@@ -17,6 +18,8 @@ import type {
   ThirdParty,
 } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { StatusText } from './StatusText';
@@ -605,23 +608,162 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
     onNotify('Directory PDF exported.');
   }
 
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'companies') {
+      exportTableToCsv({
+        filename: `kscat-crm-companies-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Name', key: 'name' },
+          { header: 'Type', key: 'party_type' },
+          { header: 'Email', key: 'email' },
+          { header: 'Phone', key: 'phone' },
+          { header: 'City', key: 'city' },
+          { header: 'Country', key: 'country' },
+          { header: 'Payment Terms', key: 'payment_terms' },
+          { header: 'Credit Limit', format: (p: ThirdParty) => (p.credit_limit || 0).toFixed(2) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: thirdParties,
+      });
+    } else if (tab === 'contacts') {
+      exportTableToCsv({
+        filename: `kscat-crm-contacts-${today}.csv`,
+        columns: [
+          { header: 'First Name', key: 'first_name' },
+          { header: 'Last Name', key: 'last_name' },
+          { header: 'Company', key: 'company_name' },
+          { header: 'Job Title', key: 'job_title' },
+          { header: 'Email', key: 'email' },
+          { header: 'Phone', key: 'phone' },
+        ],
+        rows: contacts,
+      });
+    } else if (tab === 'members') {
+      exportTableToCsv({
+        filename: `kscat-crm-members-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Full Name', key: 'full_name' },
+          { header: 'Organization', key: 'organization' },
+          { header: 'Type', key: 'member_type' },
+          { header: 'Email', key: 'email' },
+          { header: 'Fee', format: (m: MemberItem) => (m.subscription_fee || 0).toFixed(2) },
+          { header: 'Expiry', format: (m: MemberItem) => formatDate(m.expiry_date) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: members,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-crm-partnerships-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Partner', key: 'party_name' },
+          { header: 'Tier', key: 'partner_tier' },
+          { header: 'Commission %', format: (p: PartnershipItem) => String(p.commission_pct) },
+          { header: 'End Date', format: (p: PartnershipItem) => formatDate(p.end_date) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: partnerships,
+      });
+    }
+    onNotify('CRM directory CSV downloaded.');
+  }
+
+  const customerCount = thirdParties.filter(
+    (tp) => tp.party_type === 'customer' || tp.party_type === 'customer_supplier'
+  ).length;
+  const prospectCount = thirdParties.filter((tp) => tp.party_type === 'prospect').length;
+  const supplierCount = thirdParties.filter(
+    (tp) => tp.party_type === 'supplier' || tp.party_type === 'customer_supplier'
+  ).length;
+
   return (
     <div className="space-y-5">
       <ModuleHeader
         title="Third Parties & CRM"
         description="Manage customer, prospect, and supplier accounts, contacts, memberships, partner agreements, and embeddable website lead forms."
       />
+
+      {!loading && (
+        <ErpKpiStrip
+          items={[
+            {
+              id: 'customers',
+              label: 'Customers',
+              value: String(customerCount),
+              sublabel: 'Active client accounts',
+              icon: Building2,
+              tone: 'emerald',
+              active: tab === 'companies' && filterType === 'customer',
+              onClick: () => {
+                setTab('companies');
+                setFilterType('customer');
+              },
+            },
+            {
+              id: 'prospects',
+              label: 'Prospects',
+              value: String(prospectCount),
+              sublabel: 'Leads awaiting conversion',
+              icon: UserPlus,
+              tone: 'accent',
+              active: tab === 'companies' && filterType === 'prospect',
+              onClick: () => {
+                setTab('companies');
+                setFilterType('prospect');
+              },
+            },
+            {
+              id: 'suppliers',
+              label: 'Suppliers',
+              value: String(supplierCount),
+              sublabel: 'Verified vendors',
+              icon: Handshake,
+              tone: 'sky',
+              active: tab === 'companies' && filterType === 'supplier',
+              onClick: () => {
+                setTab('companies');
+                setFilterType('supplier');
+              },
+            },
+            {
+              id: 'contacts',
+              label: 'Contacts',
+              value: String(contacts.length),
+              sublabel: 'Direct points of contact',
+              icon: Users,
+              tone: 'slate',
+              active: tab === 'contacts',
+              onClick: () => setTab('contacts'),
+            },
+            {
+              id: 'forms',
+              label: 'Web Lead Forms',
+              value: String(webFormsCount),
+              sublabel: `${members.length} members · ${partnerships.length} partners`,
+              icon: Code2,
+              tone: 'amber',
+              active: tab === 'forms',
+              onClick: () => setTab('forms'),
+            },
+          ]}
+        />
+      )}
+
       {/* Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex flex-wrap items-center p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800">
+          <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full">
             <button
               type="button"
               onClick={() => setTab('companies')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                 tab === 'companies'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                  ? 'erp-tab-active text-zinc-900 dark:text-white'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
               <Building2 className="w-3.5 h-3.5" />
@@ -630,10 +772,10 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
             <button
               type="button"
               onClick={() => setTab('contacts')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                 tab === 'contacts'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                  ? 'erp-tab-active text-zinc-900 dark:text-white'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -643,10 +785,10 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
               <button
                 type="button"
                 onClick={() => setTab('members')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                   tab === 'members'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Award className="w-3.5 h-3.5" />
@@ -657,10 +799,10 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
               <button
                 type="button"
                 onClick={() => setTab('partnerships')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                   tab === 'partnerships'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Handshake className="w-3.5 h-3.5" />
@@ -670,10 +812,10 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
             <button
               type="button"
               onClick={() => setTab('forms')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all inline-flex items-center gap-1.5 whitespace-nowrap ${
                 tab === 'forms'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                  ? 'erp-tab-active text-zinc-900 dark:text-white'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -682,16 +824,16 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
           </div>
 
           {tab === 'companies' && (
-            <div className="inline-flex items-center p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/70">
+            <div className="erp-tab-bar inline-flex items-center p-1 rounded-xl">
               {(['all', 'customer', 'prospect', 'supplier'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFilterType(f)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md capitalize transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-lg capitalize transition-all whitespace-nowrap ${
                     filterType === f
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900'
+                      ? 'erp-tab-active text-zinc-900 dark:text-white'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   {f}
@@ -701,29 +843,22 @@ export function ThirdPartiesView({ permissions, enabledModules, focusHint, onNot
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {(tab === 'companies' || tab === 'contacts') && (
-            <div className="relative flex-1 md:w-60">
+            <div className="relative flex-1 min-w-[180px] md:w-56">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search ref, name, email..."
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                className="erp-glass-subtle w-full pl-9 pr-3 py-2 text-xs rounded-xl text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-orange-600"
               />
             </div>
           )}
 
           {tab !== 'forms' && (
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              className="px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Export PDF</span>
-            </button>
+            <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
           )}
 
           {canWrite && tab === 'companies' && (

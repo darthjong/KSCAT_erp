@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Cpu, Factory, Layers, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { matchesDateRange } from '../lib/dateRange';
 import { formatCurrency, formatDate } from '../lib/format';
+import { exportTableToPdf } from '../lib/pdfExport';
 import type {
   BomItem,
   ManufacturingOrder,
@@ -12,6 +14,8 @@ import type {
   WorkstationItem,
 } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { StatusText } from './StatusText';
@@ -340,21 +344,127 @@ export function ManufacturingView({ permissions, onNotify }: ManufacturingViewPr
     [orders, dateFrom, dateTo]
   );
 
+  const activeOrders = orders.filter((o) => o.status !== 'produced' && o.status !== 'cancelled');
+  const operationalWs = workstations.filter((w) => w.status === 'operational');
+  const totalPlannedUnits = activeOrders.reduce((s, o) => s + (o.qty_planned || 0), 0);
+
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'boms') {
+      exportTableToCsv({
+        filename: `kscat-boms-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Label', key: 'label' },
+          { header: 'Output Qty', format: (b: BomItem) => String(b.output_qty) },
+          { header: 'Minutes', format: (b: BomItem) => String(b.estimated_minutes) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: boms,
+      });
+    } else if (tab === 'workstations') {
+      exportTableToCsv({
+        filename: `kscat-workstations-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Name', key: 'name' },
+          { header: 'Location', key: 'location' },
+          { header: 'Hourly Cost', format: (w: WorkstationItem) => (w.hourly_cost || 0).toFixed(2) },
+          { header: 'Daily Capacity', format: (w: WorkstationItem) => String(w.capacity_per_day) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: workstations,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-manufacturing-orders-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'BOM', key: 'bom_label' },
+          { header: 'Qty Planned', format: (o: ManufacturingOrder) => String(o.qty_planned) },
+          { header: 'Scheduled Date', format: (o: ManufacturingOrder) => formatDate(o.scheduled_date) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: orders,
+      });
+    }
+    onNotify('Manufacturing CSV downloaded.');
+  }
+
+  function handleExportPdf() {
+    const today = new Date().toISOString().slice(0, 10);
+    exportTableToPdf({
+      title: 'Manufacturing Orders Schedule',
+      subtitle: 'Planned Production Batches & Assembly Status',
+      moduleLabel: 'Supply Chain · Manufacturing',
+      filename: `kscat-manufacturing-orders-${today}.pdf`,
+      orientation: 'landscape',
+      columns: [
+        { header: 'Ref', key: 'ref', width: 22 },
+        { header: 'BOM', key: 'bom_label' },
+        { header: 'Qty Planned', align: 'right', format: (o: ManufacturingOrder) => String(o.qty_planned), width: 22 },
+        { header: 'Scheduled Date', format: (o: ManufacturingOrder) => formatDate(o.scheduled_date), width: 26 },
+        { header: 'Status', format: (o: ManufacturingOrder) => o.status.toUpperCase(), width: 24 },
+      ],
+      rows: orders,
+    });
+    onNotify('Manufacturing PDF downloaded.');
+  }
+
   return (
     <div className="space-y-5">
       <ModuleHeader
         title="Manufacturing & Bills of Materials"
         description="Schedule shop-floor production batches, manage multi-component BOM recipes, and configure assembly workstations."
       />
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800 self-start">
+
+      {!loading && (
+        <ErpKpiStrip
+          items={[
+            {
+              id: 'mo-active',
+              label: 'Active Orders',
+              value: String(activeOrders.length),
+              sublabel: `${totalPlannedUnits} units scheduled`,
+              icon: Factory,
+              tone: 'accent',
+              active: tab === 'orders',
+              onClick: () => setTab('orders'),
+            },
+            {
+              id: 'boms',
+              label: 'Active BOMs',
+              value: String(boms.filter((b) => b.status === 'active').length || boms.length),
+              sublabel: `${boms.length} total recipes`,
+              icon: Layers,
+              tone: 'sky',
+              active: tab === 'boms',
+              onClick: () => setTab('boms'),
+            },
+            {
+              id: 'ws',
+              label: 'Operational Workstations',
+              value: `${operationalWs.length} / ${workstations.length}`,
+              sublabel: 'Ready for production',
+              icon: Cpu,
+              tone: 'emerald',
+              progressPct: workstations.length > 0 ? (operationalWs.length / workstations.length) * 100 : 100,
+              active: tab === 'workstations',
+              onClick: () => setTab('workstations'),
+            },
+          ]}
+        />
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full self-start">
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'orders'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Factory className="w-3.5 h-3.5" />
@@ -363,10 +473,10 @@ export function ManufacturingView({ permissions, onNotify }: ManufacturingViewPr
           <button
             type="button"
             onClick={() => setTab('boms')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'boms'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
@@ -375,10 +485,10 @@ export function ManufacturingView({ permissions, onNotify }: ManufacturingViewPr
           <button
             type="button"
             onClick={() => setTab('workstations')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'workstations'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <Cpu className="w-3.5 h-3.5" />
@@ -386,7 +496,8 @@ export function ManufacturingView({ permissions, onNotify }: ManufacturingViewPr
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
           {tab === 'orders' && canWrite && (
             <button
               type="button"

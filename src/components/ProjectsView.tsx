@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BarChart3, Calendar, CalendarDays, Clock, Download, FileSpreadsheet, FolderKanban, Pencil, Plus, TicketCheck, Trash2, Upload } from 'lucide-react';
 import { apiRequest, can } from '../lib/api';
+import { exportTableToCsv } from '../lib/csvExport';
 import { matchesDateRange, overlapsDateRange } from '../lib/dateRange';
 import { formatCurrency, formatDate } from '../lib/format';
+import { exportTableToPdf } from '../lib/pdfExport';
 import type {
   AgendaEvent,
   EnabledModulesMap,
@@ -16,6 +18,8 @@ import type {
   ThirdParty,
 } from '../types/erp';
 import { DateRangeFilterToolbar } from './DateRangeFilterToolbar';
+import { ErpKpiStrip } from './ErpKpiStrip';
+import { ExportMenu } from './ExportMenu';
 import { ConfirmDeleteModal, Modal } from './Modal';
 import { FeatureGuide, ModuleHeader } from './FeatureGuide';
 import { StatusText } from './StatusText';
@@ -537,22 +541,141 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
     matchesDateRange(ev.event_date, dateFrom, dateTo)
   );
 
+  const activeProjectsCount = projects.filter((p) => p.status === 'active').length;
+  const totalProjectBudget = projects.reduce((sum, p) => sum + (p.budget_amount || 0), 0);
+  const openTasksCount = tasks.filter((t) => t.status !== 'done').length;
+
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (tab === 'events') {
+      exportTableToCsv({
+        filename: `kscat-events-${today}.csv`,
+        columns: [
+          { header: 'Title', key: 'title' },
+          { header: 'Date', format: (e: OrgEvent) => formatDate(e.event_date) },
+          { header: 'Venue', key: 'venue' },
+          { header: 'Capacity', format: (e: OrgEvent) => String(e.capacity) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: orgEvents,
+      });
+    } else if (tab === 'agenda') {
+      exportTableToCsv({
+        filename: `kscat-agenda-${today}.csv`,
+        columns: [
+          { header: 'Title', key: 'title' },
+          { header: 'Type', key: 'event_type' },
+          { header: 'Start', key: 'start_at' },
+          { header: 'Location', key: 'location' },
+        ],
+        rows: agendaEvents,
+      });
+    } else {
+      exportTableToCsv({
+        filename: `kscat-projects-${today}.csv`,
+        columns: [
+          { header: 'Ref', key: 'ref' },
+          { header: 'Title', key: 'title' },
+          { header: 'Client', key: 'customer_name' },
+          { header: 'Budget', format: (p: Project) => (p.budget_amount || 0).toFixed(2) },
+          { header: 'Progress %', format: (p: Project) => String(p.progress || 0) },
+          { header: 'Due Date', format: (p: Project) => formatDate(p.due_date) },
+          { header: 'Status', key: 'status' },
+        ],
+        rows: projects,
+      });
+    }
+    onNotify('Projects & events CSV downloaded.');
+  }
+
+  function handleExportPdf() {
+    const today = new Date().toISOString().slice(0, 10);
+    exportTableToPdf({
+      title: 'Projects Portfolio Summary',
+      subtitle: 'Budgets, Progress & Delivery Deadlines',
+      moduleLabel: 'Projects · Portfolio',
+      filename: `kscat-projects-${today}.pdf`,
+      orientation: 'landscape',
+      columns: [
+        { header: 'Ref', key: 'ref', width: 22 },
+        { header: 'Title', key: 'title' },
+        { header: 'Client', key: 'customer_name' },
+        { header: 'Budget', align: 'right', format: (p: Project) => formatCurrency(p.budget_amount || 0) },
+        { header: 'Progress', align: 'right', format: (p: Project) => `${p.progress || 0}%`, width: 20 },
+        { header: 'Due Date', format: (p: Project) => formatDate(p.due_date), width: 24 },
+        { header: 'Status', format: (p: Project) => p.status.toUpperCase(), width: 22 },
+      ],
+      rows: projects,
+    });
+    onNotify('Projects portfolio PDF downloaded.');
+  }
+
   return (
     <div className="space-y-5">
-      <ModuleHeader
-        title="Projects, Agenda & Events"
-        description="Coordinate project delivery, task milestones, drag-and-drop calendars, company events, guest registration sheets, and surveys."
-      />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <ModuleHeader
+          title="Projects, Agenda & Events"
+          description="Coordinate project delivery, task milestones, drag-and-drop calendars, company events, guest registration sheets, and surveys."
+        />
+        <ExportMenu onExportCsv={handleExportCsv} onExportPdf={handleExportPdf} />
+      </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-800 self-start">
+      {!loading && (
+        <ErpKpiStrip
+          items={[
+            {
+              id: 'active-proj',
+              label: 'Active Projects',
+              value: String(activeProjectsCount),
+              sublabel: `${projects.length} total in portfolio`,
+              icon: FolderKanban,
+              tone: 'accent',
+              active: tab === 'projects',
+              onClick: () => setTab('projects'),
+            },
+            {
+              id: 'budget',
+              label: 'Total Portfolio Budget',
+              value: formatCurrency(totalProjectBudget),
+              sublabel: `${openTasksCount} open task(s)`,
+              icon: Clock,
+              tone: 'emerald',
+              active: tab === 'calendar',
+              onClick: () => setTab('calendar'),
+            },
+            {
+              id: 'events',
+              label: 'Scheduled Events',
+              value: String(orgEvents.length),
+              sublabel: `${agendaEvents.length} agenda items`,
+              icon: TicketCheck,
+              tone: 'sky',
+              active: tab === 'events',
+              onClick: () => setTab('events'),
+            },
+            {
+              id: 'guest-forms',
+              label: 'Event Guest Forms',
+              value: String(guestFormCount),
+              sublabel: 'Offline-ready trade show check-in',
+              icon: FileSpreadsheet,
+              tone: 'amber',
+              active: tab === 'guest_forms',
+              onClick: () => setTab('guest_forms'),
+            },
+          ]}
+        />
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="erp-tab-bar erp-scroll-x inline-flex items-center gap-1 p-1 rounded-xl max-w-full self-start">
           <button
             type="button"
             onClick={() => setTab('projects')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'projects'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <FolderKanban className="w-3.5 h-3.5" />
@@ -561,10 +684,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
           <button
             type="button"
             onClick={() => setTab('calendar')}
-            className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
               tab === 'calendar'
-                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'erp-tab-active text-zinc-900 dark:text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <CalendarDays className="w-3.5 h-3.5" />
@@ -575,10 +698,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('agenda')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'agenda'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
@@ -587,10 +710,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('events')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'events'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <TicketCheck className="w-3.5 h-3.5" />
@@ -599,10 +722,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('guest_forms')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'guest_forms'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -611,10 +734,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
               <button
                 type="button"
                 onClick={() => setTab('surveys')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                   tab === 'surveys'
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    ? 'erp-tab-active text-zinc-900 dark:text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" />
@@ -626,10 +749,10 @@ export function ProjectsView({ permissions, enabledModules, focusHint, onNotify 
             <button
               type="button"
               onClick={() => setTab('guest_forms')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
                 tab === 'guest_forms'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400'
+                  ? 'erp-tab-active text-zinc-900 dark:text-white'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />

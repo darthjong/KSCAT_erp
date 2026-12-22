@@ -1,11 +1,36 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Check, Copy, Plus } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Plus, RefreshCw, Wifi, WifiOff } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { copyToClipboard } from '../../lib/cloudflareSql';
 import type { EventGuestForm } from '../../types/erp';
 import { AnimatedTelemetryBackground } from './AnimatedTelemetryBackground';
 import { ClientInformationSheet, parseGuestFormFields } from './ClientInformationSheet';
+
+interface QueuedGuestSubmission {
+  id: string;
+  localRef: string;
+  responses: Record<string, string>;
+  queuedAt: string;
+}
+
+function readOfflineQueue(storageKey: string): QueuedGuestSubmission[] {
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOfflineQueue(storageKey: string, items: QueuedGuestSubmission[]) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(items));
+  } catch {
+    // ignore quota/storage errors
+  }
+}
 
 interface GuestFormKioskPageProps {
   slug: string;
@@ -20,22 +45,92 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submittedOffline, setSubmittedOffline] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const queueKey = `kscat_guest_form_queue_${slug}`;
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [queuedCount, setQueuedCount] = useState<number>(() =>
+    typeof window !== 'undefined' ? readOfflineQueue(queueKey).length : 0
+  );
+  const [syncingQueue, setSyncingQueue] = useState(false);
+  const [syncNotice, setSyncNotice] = useState('');
+
+  const flushOfflineQueue = useCallback(async () => {
+    const items = readOfflineQueue(queueKey);
+    if (items.length === 0 || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    setSyncingQueue(true);
+    const remaining: QueuedGuestSubmission[] = [];
+    let synced = 0;
+    for (const item of items) {
+      try {
+        await apiRequest(`/api/public/guest-forms/${encodeURIComponent(slug)}/submit`, {
+          method: 'POST',
+          body: { responses: item.responses },
+          skipAuthCheck: true,
+        });
+        synced += 1;
+      } catch {
+        remaining.push(item);
+      }
+    }
+    writeOfflineQueue(queueKey, remaining);
+    setQueuedCount(remaining.length);
+    setSyncingQueue(false);
+    if (synced > 0) {
+      setSyncNotice(`Synced ${synced} offline registration${synced === 1 ? '' : 's'} to CRM.`);
+      window.setTimeout(() => setSyncNotice(''), 4500);
+    }
+  }, [queueKey, slug]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      void flushOfflineQueue();
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    if (navigator.onLine) {
+      void flushOfflineQueue();
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [flushOfflineQueue]);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
+    const cacheKey = `kscat_guest_form_cache_${slug}`;
     apiRequest<{ form: EventGuestForm }>(`/api/public/guest-forms/${encodeURIComponent(slug)}`, {
       skipAuthCheck: true,
     })
       .then((res) => {
         if (!active) return;
         setForm(res.form);
+        try {
+          window.localStorage.setItem(cacheKey, JSON.stringify(res.form));
+        } catch {
+          // ignore cache error
+        }
         setValues({ date: new Date().toISOString().slice(0, 10) });
       })
       .catch((err) => {
         if (!active) return;
+        try {
+          const cached = window.localStorage.getItem(cacheKey);
+          if (cached) {
+            setForm(JSON.parse(cached) as EventGuestForm);
+            setValues({ date: new Date().toISOString().slice(0, 10) });
+            return;
+          }
+        } catch {
+          // fall through to error
+        }
         setError(err instanceof Error ? err.message : 'Unable to load guest registration form.');
       })
       .finally(() => {
@@ -51,6 +146,32 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
     if (!form) return;
     setSubmitting(true);
     setError('');
+    setSubmittedOffline(false);
+
+    const queueLocally = () => {
+      const localRef = `OFFLINE-${String(Date.now()).slice(-5)}`;
+      const current = readOfflineQueue(queueKey);
+      const next: QueuedGuestSubmission[] = [
+        ...current,
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          localRef,
+          responses: values,
+          queuedAt: new Date().toISOString(),
+        },
+      ];
+      writeOfflineQueue(queueKey, next);
+      setQueuedCount(next.length);
+      setSubmittedOffline(true);
+      setSubmittedRef(localRef);
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      queueLocally();
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const res = await apiRequest<{ ok: boolean; ref: string }>(
         `/api/public/guest-forms/${encodeURIComponent(slug)}/submit`,
@@ -62,7 +183,12 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
       );
       setSubmittedRef(res.ref);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit form.');
+      // Fall back to offline queue on network failures so trade-show entries are never lost
+      if (err instanceof TypeError || (err instanceof Error && /fetch|network|offline/i.test(err.message))) {
+        queueLocally();
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed to submit form.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -152,9 +278,32 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
           className="flex items-center justify-between gap-4 text-xs text-slate-300/90"
         >
-          <span className="font-medium tracking-wide whitespace-nowrap">
-            Event Guest Registration
-          </span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="font-medium tracking-wide whitespace-nowrap">
+              Event Guest Registration
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                isOnline
+                  ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                  : 'border-amber-400/40 bg-amber-500/20 text-amber-200'
+              }`}
+            >
+              {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+              {isOnline ? 'Online' : 'Offline Mode'}
+            </span>
+            {queuedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void flushOfflineQueue()}
+                disabled={!isOnline || syncingQueue}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border border-sky-400/40 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3 h-3 ${syncingQueue ? 'animate-spin' : ''}`} />
+                <span>{queuedCount} queued · {syncingQueue ? 'Syncing...' : 'Sync Now'}</span>
+              </button>
+            )}
+          </div>
           <a
             href="/"
             className="text-slate-200 hover:text-white transition-colors underline underline-offset-4 decoration-white/30 hover:decoration-white whitespace-nowrap shrink-0"
@@ -162,6 +311,20 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
             Staff Sign In
           </a>
         </motion.div>
+
+        <AnimatePresence mode="wait">
+          {syncNotice && (
+            <motion.div
+              key="sync-notice"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/35 backdrop-blur-md text-xs text-emerald-100"
+            >
+              {syncNotice}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence mode="wait">
           {error && (
@@ -207,7 +370,9 @@ export function GuestFormKioskPage({ slug }: GuestFormKioskPageProps) {
                   Thank you for visiting {form.event_name}
                 </h2>
                 <p className="text-xs sm:text-sm text-zinc-600 max-w-md mx-auto leading-relaxed">
-                  Your registration has been recorded successfully. Keep your reference code below for fast follow-up.
+                  {submittedOffline
+                    ? 'You are currently offline. This registration is safely saved on this device and will sync automatically when Wi-Fi returns.'
+                    : 'Your registration has been recorded successfully. Keep your reference code below for fast follow-up.'}
                 </p>
               </div>
 

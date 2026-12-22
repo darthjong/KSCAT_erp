@@ -34,6 +34,7 @@ import {
 } from '../../lib/businessCard';
 import { copyToClipboard, downloadTextFile } from '../../lib/cloudflareSql';
 import { formatDateTime } from '../../lib/format';
+import { exportTableToPdf } from '../../lib/pdfExport';
 import type {
   DigitalBusinessCard,
   DigitalCardLead,
@@ -41,6 +42,8 @@ import type {
   DigitalCardTemplate,
   UserProfile,
 } from '../../types/erp';
+import { ErpKpiStrip } from '../ErpKpiStrip';
+import { ExportMenu } from '../ExportMenu';
 import { BusinessCardPreview } from './BusinessCardPreview';
 import { ShareCardQrModal } from './ShareCardQrModal';
 
@@ -259,6 +262,34 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
     );
     downloadTextFile(`${card.slug}-leads.csv`, [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8');
     onNotify('Downloaded exchanged contacts CSV.');
+  }
+
+  function handleExportLeadsPdf() {
+    const today = new Date().toISOString().slice(0, 10);
+    const convRate = card.viewCount > 0 ? ((leads.length / card.viewCount) * 100).toFixed(1) : '0.0';
+    exportTableToPdf({
+      title: `Digital Card Exchanges — ${card.displayName}`,
+      subtitle: 'Contacts collected from public card QR scans & exchanges',
+      moduleLabel: 'Profile · Digital Business Card',
+      filename: `${card.slug}-leads-${today}.pdf`,
+      orientation: 'landscape',
+      kpis: [
+        { label: 'Card Views', value: String(card.viewCount) },
+        { label: 'Contact Saves', value: String(card.vcfDownloads) },
+        { label: 'Exchanges', value: String(leads.length), tone: 'accent' },
+        { label: 'Exchange Rate', value: `${convRate}%` },
+      ],
+      columns: [
+        { header: 'Name', key: 'fullName' },
+        { header: 'Company', key: 'company' },
+        { header: 'Title', key: 'jobTitle' },
+        { header: 'Email', key: 'email' },
+        { header: 'Phone', key: 'phone' },
+        { header: 'Received', format: (l: DigitalCardLead) => formatDateTime(l.createdAt) },
+      ],
+      rows: leads,
+    });
+    onNotify('Downloaded exchanged contacts PDF.');
   }
 
   if (loading) {
@@ -975,24 +1006,63 @@ export function DigitalBusinessCardTab({ currentUser, onNotify }: DigitalBusines
 
               {section === 'leads' && (
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <ErpKpiStrip
+                    items={[
+                      {
+                        id: 'card-views',
+                        label: 'Card Views',
+                        value: String(card.viewCount || 0),
+                        sublabel: 'QR scans & link opens',
+                        icon: Eye,
+                        tone: 'sky',
+                      },
+                      {
+                        id: 'card-saves',
+                        label: 'Contact Saves',
+                        value: String(card.vcfDownloads || 0),
+                        sublabel: 'vCard (.vcf) downloads',
+                        icon: Download,
+                        tone: 'emerald',
+                      },
+                      {
+                        id: 'card-leads',
+                        label: 'Exchanged Contacts',
+                        value: String(leads.length),
+                        sublabel: 'Saved directly to inbox',
+                        icon: User,
+                        tone: 'accent',
+                      },
+                      {
+                        id: 'card-rate',
+                        label: 'Exchange Rate',
+                        value: `${
+                          card.viewCount > 0 ? ((leads.length / card.viewCount) * 100).toFixed(1) : '0.0'
+                        }%`,
+                        sublabel: 'Leads per card view',
+                        icon: Sparkles,
+                        tone: 'slate',
+                        progressPct:
+                          card.viewCount > 0
+                            ? Math.min(100, (leads.length / card.viewCount) * 100)
+                            : 0,
+                      },
+                    ]}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                         Exchanged Contacts ({leads.length})
                       </h4>
-                      <p className="text-xs text-zinc-500">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
                         Contacts captured when recipients tap Exchange on your public card.
                       </p>
                     </div>
                     {leads.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleExportLeadsCsv}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-medium"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export CSV</span>
-                      </button>
+                      <ExportMenu
+                        onExportCsv={handleExportLeadsCsv}
+                        onExportPdf={handleExportLeadsPdf}
+                      />
                     )}
                   </div>
 
